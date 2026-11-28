@@ -60,6 +60,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     migrateImages: (sourceFolder, targetFolder) => ipcRenderer.invoke('migrate-images', sourceFolder, targetFolder),
     moveTaggedImageToTarget: (imagePath, targetFolder) => ipcRenderer.invoke('move-tagged-image-to-target', imagePath, targetFolder),
     processWaterfallPage: (page) => ipcRenderer.invoke('process-waterfall-page', page),
+    getWaterfallAutoOrganize: () => ipcRenderer.invoke('get-waterfall-auto-organize'),
+    setWaterfallAutoOrganize: (enabled) => ipcRenderer.invoke('set-waterfall-auto-organize', enabled),
     restoreWaterfallPendingPage: (pageId) => ipcRenderer.invoke('restore-waterfall-pending-page', pageId),
     getWaterfallPendingPages: () => ipcRenderer.invoke('get-waterfall-pending-pages'),
     onTrashFolderChanged: (callback) => ipcRenderer.on('trash-folder-changed', (event, path) => callback(path)),

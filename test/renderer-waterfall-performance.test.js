@@ -21,6 +21,7 @@ function element(innerHTML = '', classNames = '') {
 // The small DOM fixture keeps real card identities across subsequent updates.
 function renderer() {
     const toolbar = element();
+    const alerts = [];
     let gridWrites = 0;
     let imageRenders = 0;
     let markup = '';
@@ -74,6 +75,7 @@ function renderer() {
         WATERFALL_WHEEL_PAGE_THRESHOLD: 80, WATERFALL_WHEEL_RESET_MS: 240,
         currentViewMode: 'waterfall', currentFolder: '/photos', migrateTargetFolder: '/rated',
         isFolderLoading: false, imageGrid: grid,
+        alert: message => alerts.push(message),
         document: { getElementById: id => id === 'waterfallToolbar' ? toolbar : null },
         sortedImages: Array.from({ length: 20 }, (_, index) => ({
             path: `/photos/${index}.jpg`, name: `${index}.jpg`, size: 100
@@ -90,8 +92,65 @@ function renderer() {
     });
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'renderer-waterfall.js'), 'utf8'), context);
     context.renderWaterfallPage();
-    return { context, grid, toolbar, cards: () => cards, writes: () => gridWrites, imageRenders: () => imageRenders };
+    return { context, grid, toolbar, alerts, cards: () => cards, writes: () => gridWrites, imageRenders: () => imageRenders };
 }
+
+test('auto organize shortcut suppresses duplicate requests and keeps browsing and rating available when off', async () => {
+    const app = renderer();
+    let finish;
+    let calls = 0;
+    app.context.window.electronAPI.setWaterfallAutoOrganize = enabled => {
+        calls++;
+        assert.equal(enabled, false);
+        return new Promise(resolve => { finish = resolve; });
+    };
+    const pending = app.context.toggleWaterfallAutoOrganize();
+    assert.equal(app.context.getWaterfallView().isProcessing, true);
+    assert.match(app.toolbar.innerHTML, /切换中/);
+    await app.context.toggleWaterfallAutoOrganize();
+    await app.context.advanceWaterfallPage();
+    app.context.setWaterfallPageSize(2);
+    assert.equal(calls, 1);
+    assert.equal(app.context.getWaterfallView().pageSize, 10);
+    finish({ success: true, enabled: false });
+    await pending;
+    assert.equal(app.context.getWaterfallView().autoOrganizeEnabled, false);
+    assert.equal(app.context.getWaterfallView().isProcessing, false);
+    assert.match(app.toolbar.innerHTML, /自动整理：关/);
+    assert.match(app.toolbar.innerHTML, /翻页及退出都不删除或移动图片/);
+    app.context.migrateTargetFolder = '';
+    const button = app.cards()[0].querySelectorAll('[data-score]')[0];
+    app.context.handleWaterfallGridClick({ target: { closest: () => button } });
+    assert.equal(app.cards()[0].classList.contains('is-rated'), true);
+    assert.equal(app.context.getWaterfallView().configurationMessage, '');
+    assert.equal(app.writes(), 1);
+    assert.deepEqual(app.alerts, []);
+});
+
+test('failed setting changes restore the original mode and allow retry', async () => {
+    const app = renderer();
+    app.context.window.electronAPI.setWaterfallAutoOrganize = async () => ({ success: false, error: 'disk full' });
+    await app.context.toggleWaterfallAutoOrganize();
+    assert.equal(app.context.getWaterfallView().autoOrganizeEnabled, true);
+    assert.equal(app.context.getWaterfallView().isProcessing, false);
+    assert.match(app.alerts[0], /disk full/);
+    app.context.window.electronAPI.setWaterfallAutoOrganize = async () => ({ success: true, enabled: false });
+    await app.context.toggleWaterfallAutoOrganize();
+    assert.equal(app.context.getWaterfallView().autoOrganizeEnabled, false);
+});
+
+test('switching views while a setting is saving does not redraw waterfall over the new view', async () => {
+    const app = renderer();
+    let finish;
+    app.context.window.electronAPI.setWaterfallAutoOrganize = () => new Promise(resolve => { finish = resolve; });
+    const pending = app.context.toggleWaterfallAutoOrganize();
+    app.context.currentViewMode = 'list';
+    app.grid.innerHTML = 'list contents';
+    finish({ success: true, enabled: false });
+    await pending;
+    assert.equal(app.grid.innerHTML, 'list contents');
+    assert.equal(app.context.getWaterfallView().autoOrganizeEnabled, false);
+});
 
 test('rating and right-click scoring preserve all loaded images and copy controls', () => {
     const app = renderer();

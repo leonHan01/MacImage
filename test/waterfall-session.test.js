@@ -48,7 +48,8 @@ test('reconciles completed file operations with history and statistics', async (
         targetFolder: '/target',
         retainPage: true,
         imagePaths: images.map(image => image.path),
-        pageSize: 3
+        pageSize: 3,
+        autoOrganize: true
     });
     assert.deepEqual(outcome.processedPaths.sort(), images.map(image => image.path).sort());
     assert.deepEqual(outcome.operations.map(item => item.kind), ['move', 'system-trash']);

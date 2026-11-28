@@ -49,6 +49,28 @@ function registerTestHandlers(store, overrides = {}) {
     return handlers;
 }
 
+test('auto organize preference persists across handler registration and rejects invalid updates', async () => {
+    const saved = new Map();
+    let failWrites = false;
+    const store = {
+        get: key => saved.get(key),
+        set: (key, value) => {
+            if (failWrites) throw new Error('disk full');
+            saved.set(key, value);
+        }
+    };
+    const first = registerTestHandlers(store);
+    assert.equal(await first['get-waterfall-auto-organize'](), true);
+    assert.equal((await first['set-waterfall-auto-organize']({}, false)).success, true);
+    assert.equal(saved.get('waterfallAutoOrganize'), false);
+    const reopened = registerTestHandlers(store);
+    assert.equal(await reopened['get-waterfall-auto-organize'](), false);
+    assert.equal((await reopened['set-waterfall-auto-organize']({}, 'true')).success, false);
+    failWrites = true;
+    assert.equal((await reopened['set-waterfall-auto-organize']({}, true)).success, false);
+    assert.equal(await reopened['get-waterfall-auto-organize'](), false);
+});
+
 test('copy-image reads the requested original and writes image content to the clipboard', async () => {
     const source = Buffer.from('original image bytes');
     const image = { isEmpty: () => false };

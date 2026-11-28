@@ -20,10 +20,13 @@ let ipcServices = null;
 let isQuittingAfterFileOperations = false;
 let fileOperationQuitStarted = false;
 
-const userDataPath = app.getPath('userData');
+// Keep tags, ratings, and renderer preferences in the same profile after the rename.
+const userDataPath = path.join(app.getPath('appData'), 'macimage');
+fs.mkdirSync(userDataPath, { recursive: true });
+app.setPath('userData', userDataPath);
 const storePath = path.join(userDataPath, 'macimage.db');
 const legacyStorePath = path.join(userDataPath, 'config.json');
-const thumbnailCacheDir = path.join(app.getPath('userData'), 'thumbnails');
+const thumbnailCacheDir = path.join(userDataPath, 'thumbnails');
 
 function moveHashMappings(moves) {
     if (!Array.isArray(moves) || moves.length === 0) return;
@@ -272,7 +275,7 @@ app.whenReady().then(() => {
         imageLibrary,
         imageFileOperations,
         fileOperations,
-        getServerDownloadDirectory: () => path.join(app.getPath('userData'), 'server-downloads')
+        getServerDownloadDirectory: () => path.join(userDataPath, 'server-downloads')
     });
     createWindow();
     getImageFilesFromArgv(process.argv).forEach(openImageFromSystem);

@@ -1,3 +1,5 @@
+const appIdleLock = bindAppIdleLock();
+
 bindToolbarEvents();
 bindGalleryEvents();
 bindSettingsEvents();
@@ -179,6 +181,7 @@ function bindElectronEvents() {
     });
 
     window.electronAPI.onUndoDelete(() => {
+        if (appIdleLock.isLocked()) return;
         undoLastDelete();
     });
 }

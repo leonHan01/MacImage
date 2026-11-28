@@ -1,5 +1,6 @@
 {
-  "name": "macimage",
+  "name": "leonimage",
+  "productName": "LeonImage",
   "version": "1.0.0",
   "description": "macOS 图片浏览应用 - 支持标签管理",
   "main": "main.js",
@@ -23,7 +24,6 @@
   },
   "build": {
     "appId": "com.macimage.app",
-    "productName": "MacImage",
     "compression": "maximum",
     "directories": {
       "output": "dist"

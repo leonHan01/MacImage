@@ -69,13 +69,13 @@ test('two-grid widths follow image proportions and leave spare space on the righ
         { naturalWidth: 656, naturalHeight: 984 },
         { naturalWidth: 736, naturalHeight: 984 }
     ];
-    const widths = context.calculateWaterfallTwoCardWidths(portraits, 984, 2000, 2);
-    assert.deepEqual([...widths], [658, 738]);
-    assert.equal(widths[0] + widths[1] + 2 < 2000, true);
+    const widths = context.calculateWaterfallTwoCardWidths(portraits, 984, 2000, 0);
+    assert.deepEqual([...widths], [656, 736]);
+    assert.equal(widths[0] + widths[1] < 2000, true);
 
-    const fitted = context.calculateWaterfallTwoCardWidths(portraits, 984, 1000, 2);
-    assert.equal(Math.round(fitted[0] + fitted[1] + 2), 1000);
-    assert.equal(Math.round(fitted[0] / fitted[1] * 100), Math.round(658 / 738 * 100));
+    const fitted = context.calculateWaterfallTwoCardWidths(portraits, 984, 1000, 0);
+    assert.equal(Math.round(fitted[0] + fitted[1]), 1000);
+    assert.equal(Math.round(fitted[0] / fitted[1] * 100), Math.round(656 / 736 * 100));
 });
 
 test('two-grid applies widths when cached images finish decoding', async () => {
@@ -99,15 +99,15 @@ test('two-grid applies widths when cached images finish decoding', async () => {
         querySelectorAll: () => cards
     };
     context.imageGrid.querySelector = () => container;
-    context.getComputedStyle = () => ({ columnGap: '2px' });
+    context.getComputedStyle = () => ({ columnGap: '0px' });
     context.ResizeObserver = class { observe() {} disconnect() {} };
     context.requestAnimationFrame = callback => callback();
 
     context.setupWaterfallTwoCardLayout();
     await new Promise(resolve => setImmediate(resolve));
 
-    assert.equal(cards[0].style.flex, '0 0 658px');
-    assert.equal(cards[1].style.flex, '0 0 738px');
+    assert.equal(cards[0].style.flex, '0 0 656px');
+    assert.equal(cards[1].style.flex, '0 0 736px');
 });
 
 test('fullscreen keeps ratings and page layout, including after a system exit', async () => {

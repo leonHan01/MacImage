@@ -1,9 +1,14 @@
-function registerFileOperationHandlers({ ipcMain, path, imageFileOperations }) {
+function registerFileOperationHandlers({
+    ipcMain, path, imageFileOperations,
+    readAutoOrganizeEnabled = () => true,
+    writeAutoOrganizeEnabled = () => {}
+}) {
     const retainedPageLimit = 5;
     const retainedPages = [];
     let nextPageId = 1;
     let pageQueue = Promise.resolve();
     let isQuitting = false;
+    let autoOrganizeEnabled = readAutoOrganizeEnabled() !== false;
     const activeWaterfallPageProcesses = new Set();
 
     function runPageTask(task) {
@@ -11,6 +16,23 @@ function registerFileOperationHandlers({ ipcMain, path, imageFileOperations }) {
         pageQueue = operation.catch(() => {});
         return operation;
     }
+
+    ipcMain.handle('get-waterfall-auto-organize', () => runPageTask(async () => autoOrganizeEnabled));
+
+    ipcMain.handle('set-waterfall-auto-organize', (event, enabled) => {
+        if (typeof enabled !== 'boolean') return { success: false, error: '无效的自动整理设置' };
+        if (isQuitting) return { success: false, error: '应用正在退出，无法切换自动整理' };
+        return runPageTask(async () => {
+            try {
+                await writeAutoOrganizeEnabled(enabled);
+                autoOrganizeEnabled = enabled;
+                if (!enabled) retainedPages.forEach(page => { page.autoOrganize = false; });
+                return { success: true, enabled };
+            } catch (error) {
+                return { success: false, error: error.message || String(error) };
+            }
+        });
+    });
 
     ipcMain.handle('migrate-images', async (event, filePaths, targetFolder) => {
         try {
@@ -42,7 +64,7 @@ function registerFileOperationHandlers({ ipcMain, path, imageFileOperations }) {
             return { success: false, error: '应用正在退出，无法继续翻页' };
         }
 
-        const operation = processWaterfallPage(page);
+        const operation = runPageTask(() => processWaterfallPage(page));
         activeWaterfallPageProcesses.add(operation);
         void operation.then(
             () => activeWaterfallPageProcesses.delete(operation),
@@ -56,7 +78,8 @@ function registerFileOperationHandlers({ ipcMain, path, imageFileOperations }) {
         const unratedPaths = getUnratedPaths(page?.unratedPaths, ratedByPath);
         const ratedPaths = [...ratedByPath.keys()];
         const targetFolder = typeof page?.targetFolder === 'string' ? page.targetFolder : '';
-        const validationError = validateWaterfallFolders({
+        const organizePage = autoOrganizeEnabled && page?.autoOrganize !== false;
+        const validationError = organizePage && validateWaterfallFolders({
             ratedPaths,
             targetFolder,
             path
@@ -64,52 +87,54 @@ function registerFileOperationHandlers({ ipcMain, path, imageFileOperations }) {
         if (validationError) return { success: false, error: validationError };
 
         if (page?.retainPage === true) {
-            return runPageTask(async () => {
-                const sourcePaths = new Set([...ratedPaths, ...unratedPaths]);
-                const retainedPage = {
-                    id: `waterfall-page-${nextPageId++}`,
-                    paths: [...new Set([
-                        ...(Array.isArray(page.imagePaths) ? page.imagePaths : []), ...sourcePaths
-                    ])].filter(imagePath => sourcePaths.has(imagePath)),
-                    ratedImages: [...ratedByPath].map(([imagePath, score]) => ({ path: imagePath, score })),
-                    unratedPaths,
-                    targetFolder,
-                    pageSize: page.pageSize
-                };
-                if (retainedPage.paths.length > 0) retainedPages.push(retainedPage);
-                const result = {
-                    success: true, moved: [], deleted: [], failures: [],
-                    pending: retainedPage.paths.map(originalPath => ({ originalPath })),
-                    pendingBatchId: retainedPage.paths.length > 0 ? retainedPage.id : null,
-                    releasedBatchIds: []
-                };
-                while (retainedPages.length > retainedPageLimit) {
-                    const oldestPage = retainedPages.shift();
-                    const committed = await commitPage(oldestPage);
-                    result.moved.push(...committed.moved);
-                    result.deleted.push(...committed.deleted);
-                    result.failures.push(...committed.failures);
-                    result.success = result.success && committed.success;
-                    const completed = new Set([
-                        ...committed.moved.map(item => item.originalPath),
-                        ...committed.deleted.map(item => item.originalPath)
-                    ]);
-                    const remaining = oldestPage.paths.filter(imagePath => !completed.has(imagePath));
-                    if (remaining.length > 0) {
-                        const remainingSet = new Set(remaining);
-                        retainedPages.unshift({
-                            ...oldestPage, paths: remaining,
-                            ratedImages: oldestPage.ratedImages.filter(item => remainingSet.has(item.path)),
-                            unratedPaths: oldestPage.unratedPaths.filter(imagePath => remainingSet.has(imagePath))
-                        });
-                        break;
-                    }
-                    result.releasedBatchIds.push(oldestPage.id);
+            const sourcePaths = new Set([...ratedPaths, ...unratedPaths]);
+            const retainedPage = {
+                id: `waterfall-page-${nextPageId++}`,
+                paths: [...new Set([
+                    ...(Array.isArray(page.imagePaths) ? page.imagePaths : []), ...sourcePaths
+                ])].filter(imagePath => sourcePaths.has(imagePath)),
+                ratedImages: [...ratedByPath].map(([imagePath, score]) => ({ path: imagePath, score })),
+                unratedPaths,
+                targetFolder,
+                pageSize: page.pageSize,
+                autoOrganize: organizePage
+            };
+            if (retainedPage.paths.length > 0) retainedPages.push(retainedPage);
+            const result = {
+                success: true, moved: [], deleted: [], failures: [],
+                pending: retainedPage.paths.map(originalPath => ({ originalPath })),
+                pendingBatchId: retainedPage.paths.length > 0 ? retainedPage.id : null,
+                releasedBatchIds: [],
+                autoOrganize: organizePage
+            };
+            while (retainedPages.length > retainedPageLimit) {
+                const oldestPage = retainedPages.shift();
+                const committed = await commitPage(oldestPage);
+                result.moved.push(...committed.moved);
+                result.deleted.push(...committed.deleted);
+                result.failures.push(...committed.failures);
+                result.success = result.success && committed.success;
+                const completed = new Set([
+                    ...committed.moved.map(item => item.originalPath),
+                    ...committed.deleted.map(item => item.originalPath),
+                    ...(committed.preservedPaths || [])
+                ]);
+                const remaining = oldestPage.paths.filter(imagePath => !completed.has(imagePath));
+                if (remaining.length > 0) {
+                    const remainingSet = new Set(remaining);
+                    retainedPages.unshift({
+                        ...oldestPage, paths: remaining,
+                        ratedImages: oldestPage.ratedImages.filter(item => remainingSet.has(item.path)),
+                        unratedPaths: oldestPage.unratedPaths.filter(imagePath => remainingSet.has(imagePath))
+                    });
+                    break;
                 }
-                return result;
-            });
+                result.releasedBatchIds.push(oldestPage.id);
+            }
+            return result;
         }
 
+        if (!organizePage) return preservePage([...ratedPaths, ...unratedPaths]);
         return performPageOperations(ratedByPath, unratedPaths, targetFolder);
     }
 
@@ -150,7 +175,12 @@ function registerFileOperationHandlers({ ipcMain, path, imageFileOperations }) {
     }
 
     function commitPage(page) {
+        if (!autoOrganizeEnabled || page.autoOrganize === false) return preservePage(page.paths);
         return performPageOperations(getRatedImages(page.ratedImages), page.unratedPaths, page.targetFolder);
+    }
+
+    function preservePage(paths) {
+        return { success: true, moved: [], deleted: [], failures: [], preservedPaths: [...paths] };
     }
 
     ipcMain.handle('restore-waterfall-pending-page', (event, pageId) => {
@@ -161,7 +191,8 @@ function registerFileOperationHandlers({ ipcMain, path, imageFileOperations }) {
             const [page] = retainedPages.splice(index, 1);
             return {
                 success: true, paths: [...page.paths],
-                ratedImages: page.ratedImages.map(item => ({ ...item })), pageSize: page.pageSize
+                ratedImages: page.ratedImages.map(item => ({ ...item })), pageSize: page.pageSize,
+                autoOrganize: page.autoOrganize
             };
         });
     });
@@ -170,7 +201,8 @@ function registerFileOperationHandlers({ ipcMain, path, imageFileOperations }) {
         await Promise.allSettled([...activeWaterfallPageProcesses]);
         return runPageTask(async () => retainedPages.map(page => ({
             id: page.id, paths: [...page.paths],
-            ratedImages: page.ratedImages.map(item => ({ ...item })), pageSize: page.pageSize
+            ratedImages: page.ratedImages.map(item => ({ ...item })), pageSize: page.pageSize,
+            autoOrganize: page.autoOrganize
         })));
     });
 

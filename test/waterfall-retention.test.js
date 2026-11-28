@@ -8,7 +8,7 @@ const { createImageFileOperations } = require('../image-file-operations');
 const { createFileOperationUtils } = require('../file-operation-utils');
 const { mapWithConcurrency } = require('../async-utils');
 
-async function reviewFixture(t, pageSize) {
+async function reviewFixture(t, pageSize, autoOrganize = true) {
     const root = await fs.promises.mkdtemp('/private/tmp/macimage-retained-rounds-');
     t.after(() => fs.promises.rm(root, { recursive: true, force: true }));
     const source = path.join(root, 'source');
@@ -18,8 +18,11 @@ async function reviewFixture(t, pageSize) {
     const handlers = {};
     const trashCalls = [];
     const blocked = new Set();
+    const preferences = { autoOrganize };
     const services = registerHandlers({
         ipcMain: { handle: (name, handler) => { handlers[name] = handler; } }, path,
+        readAutoOrganizeEnabled: () => preferences.autoOrganize,
+        writeAutoOrganizeEnabled: enabled => { preferences.autoOrganize = enabled; },
         store: { get: () => { throw new Error('Fixed trash folder must not be used'); } },
         imageFileOperations: createImageFileOperations({
             fsp: fs.promises, path, fileOperations: createFileOperationUtils(), mapWithConcurrency,
@@ -32,6 +35,7 @@ async function reviewFixture(t, pageSize) {
     });
     const newSession = size => create({
         pageSize: size,
+        autoOrganizeEnabled: preferences.autoOrganize,
         processPage: page => handlers['process-waterfall-page']({}, page),
         restorePendingPage: id => handlers['restore-waterfall-pending-page']({}, id)
     });
@@ -42,8 +46,119 @@ async function reviewFixture(t, pageSize) {
         await Promise.all(images.map(image => fs.promises.writeFile(image.path, 'image')));
         return images;
     };
-    return { source, target, trash, handlers, services, trashCalls, blocked, makePage, newSession, session: newSession(pageSize) };
+    const session = newSession(pageSize);
+    const setAutoOrganize = async enabled => {
+        const result = await handlers['set-waterfall-auto-organize']({}, enabled);
+        assert.equal(result.success, true);
+        session.setAutoOrganizeEnabled(result.enabled);
+    };
+    return { source, target, trash, handlers, services, trashCalls, blocked, makePage, newSession, session, preferences, setAutoOrganize };
 }
+
+for (const pageSize of [2, 3, 10]) {
+    test(`${pageSize}-card browsing with auto organize off preserves every original on expiry and quit`, async t => {
+        const review = await reviewFixture(t, pageSize);
+        await review.setAutoOrganize(false);
+        const pages = [];
+        for (let round = 0; round < 7; round++) {
+            const images = await review.makePage(round);
+            pages.push(images);
+            review.session.score(images[0].path, 3);
+            const result = await review.session.advance(images, { currentFolder: review.source });
+            assert.equal(result.success, true);
+            assert.deepEqual(result.operations, []);
+            assert.deepEqual(result.processedPaths, images.map(image => image.path));
+        }
+        assert.equal(review.session.snapshot().restorablePageCount, 5);
+        assert.equal(review.session.snapshot().pendingActionImages.length, 0);
+        const previous = await review.session.restore([]);
+        assert.deepEqual(previous.restoredImages, pages[6]);
+        assert.equal(review.session.snapshot(pages[6]).scores.get(pages[6][0].path), 3);
+        await review.services.flushPendingWaterfallCleanup();
+        assert.equal(pages.flat().every(image => fs.existsSync(image.path)), true);
+        assert.deepEqual(review.trashCalls, []);
+        assert.deepEqual(await fs.promises.readdir(review.target), []);
+        assert.equal(review.preferences.autoOrganize, false);
+        assert.equal(review.newSession(pageSize).snapshot().autoOrganizeEnabled, false);
+    });
+}
+
+test('turning off cancels queued file actions and turning back on does not revive earlier rounds', async t => {
+    const review = await reviewFixture(t, 2);
+    const cancelled = await review.makePage(0);
+    review.session.score(cancelled[0].path, 2);
+    await review.session.advance(cancelled, { targetFolder: review.target });
+    assert.equal(review.session.snapshot().pendingActionImages.length, 2);
+    await review.setAutoOrganize(false);
+    assert.equal(review.session.snapshot().pendingActionImages.length, 0);
+    const browsed = await review.makePage(100);
+    review.session.score(browsed[0].path, 3);
+    await review.session.advance(browsed);
+    await review.setAutoOrganize(true);
+    assert.equal(review.session.snapshot().pendingActionImages.length, 0);
+    const laterPages = [];
+    for (let round = 1; round <= 6; round++) {
+        const images = await review.makePage(round);
+        laterPages.push(images);
+        review.session.score(images[0].path, 1);
+        await review.session.advance(images, { targetFolder: review.target });
+    }
+    await review.services.flushPendingWaterfallCleanup();
+    assert.equal([...cancelled, ...browsed].every(image => fs.existsSync(image.path)), true);
+    for (const [rated, unrated] of laterPages) {
+        assert.equal(fs.existsSync(path.join(review.target, rated.name)), true);
+        assert.equal(fs.existsSync(path.join(review.trash, unrated.name)), true);
+    }
+});
+
+test('main process blocks direct file actions when the saved preference is off', async t => {
+    const review = await reviewFixture(t, 2, false);
+    const images = await review.makePage(0);
+    const result = await review.handlers['process-waterfall-page']({}, {
+        ratedImages: [{ path: images[0].path, score: 2 }],
+        unratedPaths: [images[1].path], autoOrganize: true
+    });
+    assert.equal(result.success, true);
+    assert.deepEqual(result.moved, []);
+    assert.deepEqual(result.deleted, []);
+    assert.equal(images.every(image => fs.existsSync(image.path)), true);
+    assert.deepEqual(review.trashCalls, []);
+});
+
+test('disabling waits for an active file operation and stops every later cleanup', async () => {
+    const handlers = {};
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    const trashed = [];
+    const services = registerHandlers({
+        ipcMain: { handle: (name, handler) => { handlers[name] = handler; } }, path,
+        imageFileOperations: {
+            moveMany: async () => ({ moved: [], failures: [] }),
+            trashSystemMany: async paths => {
+                trashed.push(...paths);
+                await gate;
+                return { deleted: paths.map(originalPath => ({ originalPath })), failures: [] };
+            }
+        }
+    });
+    for (let index = 0; index < 5; index++) {
+        await handlers['process-waterfall-page']({}, { retainPage: true, unratedPaths: [`/photos/${index}.jpg`] });
+    }
+    const pending = handlers['process-waterfall-page']({}, { retainPage: true, unratedPaths: ['/photos/5.jpg'] });
+    await new Promise(resolve => setImmediate(resolve));
+    let modeChanged = false;
+    const changing = handlers['set-waterfall-auto-organize']({}, false).then(result => {
+        modeChanged = true;
+        return result;
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(modeChanged, false);
+    release();
+    await pending;
+    assert.equal((await changing).success, true);
+    await services.flushPendingWaterfallCleanup();
+    assert.deepEqual(trashed, ['/photos/0.jpg']);
+});
 
 for (const pageSize of [2, 3, 10]) {
     test(`${pageSize}-card review restores five complete rounds including rated images`, async t => {

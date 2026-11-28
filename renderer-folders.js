@@ -75,6 +75,7 @@ async function loadSavedSettings() {
     trashFolder = await window.electronAPI.getTrashFolder();
     serverDownloadFolder = await window.electronAPI.getServerDownloadFolder();
     serverDownloadConcurrency = await window.electronAPI.getServerDownloadConcurrency();
+    waterfallSession.setAutoOrganizeEnabled(await window.electronAPI.getWaterfallAutoOrganize() !== false);
     quickOpenFolders = await loadQuickOpenFolders();
     recentOpenFiles = await loadRecentOpenFiles();
 }

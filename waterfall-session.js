@@ -29,6 +29,7 @@
         let status = '';
         let failureDetails = [];
         let isProcessing = false;
+        let autoOrganizeEnabled = options.autoOrganizeEnabled !== false;
         let wheelDelta = 0;
         let lastWheelTime = 0;
         let pendingPages = [];
@@ -50,6 +51,8 @@
                 status,
                 failureDetails: failureDetails.map(item => ({ ...item })),
                 pendingImages: pendingPages.flatMap(page => page.images),
+                pendingActionImages: pendingPages.filter(page => page.autoOrganize !== false).flatMap(page => page.images),
+                autoOrganizeEnabled,
                 restorablePageCount: pendingPages.length,
                 canRestore: pendingPages.length > 0,
                 isProcessing,
@@ -71,7 +74,8 @@
                 id: page.id,
                 images: page.paths.map(imagePath => imagesByPath.get(imagePath)).filter(Boolean),
                 ratedImages: (page.ratedImages || []).map(item => ({ ...item })),
-                pageSize: allowedPageSizes.includes(page.pageSize) ? page.pageSize : pageSize
+                pageSize: allowedPageSizes.includes(page.pageSize) ? page.pageSize : pageSize,
+                autoOrganize: autoOrganizeEnabled && page.autoOrganize !== false
             })).filter(page => page.images.length > 0);
             processedCount = pendingPages.reduce((count, page) => count + page.images.length, 0);
             batchNumber = pendingPages.length + 1;
@@ -89,6 +93,14 @@
             const nextPageSize = Number(value);
             if (isProcessing || !allowedPageSizes.includes(nextPageSize) || nextPageSize === pageSize) return false;
             pageSize = nextPageSize;
+            clearStatus();
+            return true;
+        }
+
+        function setAutoOrganizeEnabled(enabled) {
+            if (typeof enabled !== 'boolean' || isProcessing) return false;
+            autoOrganizeEnabled = enabled;
+            if (!enabled) pendingPages.forEach(page => { page.autoOrganize = false; });
             clearStatus();
             return true;
         }
@@ -150,7 +162,8 @@
                     targetFolder: config.targetFolder || '',
                     retainPage: true,
                     imagePaths: pageImages.map(image => image.path),
-                    pageSize
+                    pageSize,
+                    autoOrganize: autoOrganizeEnabled
                 });
                 if (!result?.success && !result?.failures?.length) {
                     result = {
@@ -227,7 +240,8 @@
                     images: pageImages.filter(image => pendingPaths.has(image.path)),
                     ratedImages: pageImages.filter(image => pendingPaths.has(image.path) && scores.has(image.path))
                         .map(image => ({ path: image.path, score: scores.get(image.path) })),
-                    pageSize
+                    pageSize,
+                    autoOrganize: result.autoOrganize !== false && autoOrganizeEnabled
                 });
             }
 
@@ -290,6 +304,7 @@
         }
 
         function getConfigurationMessage(pageImages, config) {
+            if (!autoOrganizeEnabled) return '';
             const hasRatedImages = pageImages.some(image => scores.has(image.path));
             if (hasRatedImages && !config.targetFolder) return '请先选择用于汇集已评分图片的目标文件夹。';
             if (hasRatedImages && config.currentFolder === config.targetFolder) return '目标文件夹不能与当前评分文件夹相同。';
@@ -301,6 +316,7 @@
             reset,
             clearStatus,
             setPageSize,
+            setAutoOrganizeEnabled,
             score,
             consumeDownScroll,
             advance,

@@ -1,0 +1,50 @@
+body.app-locked {
+    background: #f1f2f4;
+}
+
+body.app-locked #appContent {
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.idle-lock-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483647;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #f1f2f4;
+    color: #3f454d;
+    color-scheme: light;
+    -webkit-app-region: no-drag;
+}
+
+.idle-lock-screen[hidden] {
+    display: none;
+}
+
+.idle-unlock-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 14px 28px;
+    border: 1px solid #cbd0d6;
+    border-radius: 12px;
+    background: #fff;
+    color: #3f454d;
+    font: inherit;
+    font-size: 16px;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgb(0 0 0 / 5%);
+}
+
+.idle-unlock-btn:hover {
+    background: #f9fafb;
+}
+
+.idle-lock-screen .idle-unlock-btn:focus-visible {
+    outline: 2px solid #737b86;
+    outline-offset: 4px;
+}

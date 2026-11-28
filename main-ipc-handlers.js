@@ -38,7 +38,9 @@ function registerIpcHandlers(deps) {
     const fileOperationServices = registerFileOperationHandlers({
         ipcMain,
         path,
-        imageFileOperations
+        imageFileOperations,
+        readAutoOrganizeEnabled: () => store.get?.('waterfallAutoOrganize') !== false,
+        writeAutoOrganizeEnabled: enabled => store.set('waterfallAutoOrganize', enabled)
     });
     registerImageLibraryHandlers({
         ipcMain,

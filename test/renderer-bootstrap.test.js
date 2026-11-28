@@ -130,6 +130,7 @@ test('index scripts initialize settings and event subscriptions before announcin
         getTrashFolder: readSetting('getTrashFolder', '/trash'),
         getServerDownloadFolder: readSetting('getServerDownloadFolder', '/downloads'),
         getServerDownloadConcurrency: readSetting('getServerDownloadConcurrency', 3),
+        getWaterfallAutoOrganize: readSetting('getWaterfallAutoOrganize', false),
         getQuickOpenFolders: readSetting('getQuickOpenFolders', [{ name: 'Saved photos', path: '/photos' }]),
         async getRecentOpenFiles() {
             calls.push('getRecentOpenFiles');
@@ -155,6 +156,8 @@ test('index scripts initialize settings and event subscriptions before announcin
             getItem: key => savedStorage.get(key) ?? null,
             setItem: (key, value) => savedStorage.set(key, String(value))
         },
+        setTimeout: () => 1,
+        clearTimeout: () => {},
         requestAnimationFrame: callback => animationFrames.push(callback)
     });
     context.window = context;
@@ -193,5 +196,7 @@ test('index scripts initialize settings and event subscriptions before announcin
         .find(button => button.dataset.view === 'grid').classList.contains('active'), true);
     assert.equal(document.getElementById('serverDownloadConcurrencyInput').value, '3');
     assert.equal(document.getElementById('waterfallToolbar').listeners.get('click')[0], context.handleWaterfallGridClick);
+    assert.equal(typeof document.getElementById('unlockAppBtn').listeners.get('click')[0], 'function');
     assert.equal(vm.runInContext('smallImageThresholdKb', context), 256);
+    assert.equal(vm.runInContext('waterfallSession.snapshot().autoOrganizeEnabled', context), false);
 });

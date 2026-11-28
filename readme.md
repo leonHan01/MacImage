@@ -1,6 +1,6 @@
-# MacImage
+# LeonImage
 
-MacImage is a macOS image browsing and organization tool built with Electron. It supports folder-based image browsing, tag management, image competitions, duplicate detection, image migration, and a recoverable trash workflow.
+LeonImage is a macOS image browsing and organization tool built with Electron. It supports folder-based image browsing, tag management, image competitions, duplicate detection, image migration, and a recoverable trash workflow.
 
 [简体中文](readme.zh-CN.md)
 
@@ -21,6 +21,10 @@ MacImage is a macOS image browsing and organization tool built with Electron. It
   - Add tags from the preview window. Tags and ratings are stored using image content fingerprints, so the metadata can remain associated after an image is moved.
   - Includes a built-in `红心` (“Heart”) tag. Press `F` while previewing an image to toggle it and advance to the next image.
 
+- Privacy lock
+  - After 3 minutes without mouse, keyboard, or scrolling input, an opaque gray-white screen hides all interface content.
+  - Click Unlock to return to the same browsing position and ratings. Mouse movement and ordinary keys do not dismiss the lock.
+
 - Image competition and ratings
   - Start a competition using images from the current folder.
   - Configure each group as 2–8 images competing for one winner; winners update the images’ Elo ratings.
@@ -32,8 +36,10 @@ MacImage is a macOS image browsing and organization tool built with Electron. It
   - Right-click an image in any layout to mark it as 1 point.
   - Use a single compact toolbar, with transparent copy and rating buttons over the images and filenames hidden to preserve viewing space.
   - Highlight rated images with a blue border; clearing the rating removes the highlight.
+  - Toggle Auto organize in the toolbar in any layout or fullscreen mode. The choice is remembered; when off, browsing, rating, paging, and quitting leave original files in place.
+  - Turning it off cancels queued file actions. Turning it back on applies only to newly submitted rounds, without retroactively organizing earlier browsing-only rounds.
   - Reuse loaded images when scoring or refreshing the same page to avoid rebuilding them.
-  - Assign each image a score from 1 to 3. The five most recent rounds keep their complete images, scores, and layouts so Previous or the Up arrow can restore them. Older rounds and remaining rounds on quit are committed: rated images move to the target folder, and unrated images go directly to the macOS system Trash without a configured trash folder.
+  - Assign each image a score from 1 to 3. The five most recent rounds keep their complete images, scores, and layouts so Previous or the Up arrow can restore them. With Auto organize on, older rounds and remaining rounds on quit are committed: rated images move to the target folder, and unrated images go directly to the macOS system Trash without a configured trash folder.
   - View the current selection count in the toolbar; hover for pending, collected, and trashed totals and file sizes.
 
 - Duplicate image detection
@@ -101,7 +107,7 @@ Build artifacts are written to `dist/`. The current packaging configuration targ
 
 ## Basic workflow
 
-1. Start MacImage and click “Open Folder” to select a directory containing images.
+1. Start LeonImage and click “Open Folder” to select a directory containing images.
 2. On first use, open “Settings → Trash” and choose a folder for images that are removed.
 3. Browse images in list, grid, or waterfall view.
 4. Create and apply tags from the preview window or sidebar, then filter the gallery by tag.
@@ -151,10 +157,10 @@ Image identity uses SHA-256 over the complete file. Legacy fingerprints based on
 
 The five most recent waterfall rounds keep their original files while the main process retains their scores and layouts across folder navigation and renderer reloads. Quitting waits for active rounds and commits the remaining operations. Images already sent to the system Trash can be restored with Put Back in Finder.
 
-On macOS, this directory is typically:
+On macOS, LeonImage continues to use the original MacImage profile directory so existing data stays available.
 
 ```text
-~/Library/Application Support/MacImage/
+~/Library/Application Support/macimage/
 ```
 
 ## Project structure

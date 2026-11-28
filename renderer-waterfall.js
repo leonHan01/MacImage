@@ -8,16 +8,18 @@ const waterfallSession = MacImageWaterfallSession.create({
 });
 const activeWaterfallOperations = new Set();
 let waterfallTwoCardObserver = null;
+let waterfallAutoOrganizeChanging = false;
 
 async function waitForWaterfallOperations() {
     await Promise.allSettled([...activeWaterfallOperations]);
 }
 
 function getWaterfallView() {
-    return waterfallSession.snapshot(sortedImages, {
+    const view = waterfallSession.snapshot(sortedImages, {
         targetFolder: migrateTargetFolder,
         currentFolder
     });
+    return { ...view, isProcessing: view.isProcessing || waterfallAutoOrganizeChanging };
 }
 
 function renderWaterfallPage() {
@@ -87,22 +89,34 @@ function updateWaterfallToolbar(view) {
 function renderWaterfallToolbarContent(view) {
     const ratedImages = view.pageImages.filter(image => view.scores.has(image.path));
     const summary = [
-        `第 ${view.batchNumber} 组，累计处理 ${view.processedCount} 张`,
+        `第 ${view.batchNumber} 组，累计浏览 ${view.processedCount} 张`,
         `本页已选 ${ratedImages.length} 张 · ${formatFileSize(sumImageSizes(ratedImages))}`,
-        `待提交 ${view.pendingImages.length} 张 · ${formatFileSize(sumImageSizes(view.pendingImages))}`,
+        `可返回 ${view.pendingImages.length} 张，待整理 ${view.pendingActionImages.length} 张 · ${formatFileSize(sumImageSizes(view.pendingActionImages))}`,
         `累计汇集 ${view.movedCount} 张 · ${formatFileSize(view.movedSize)}`,
         `已移入废纸篓 ${view.deletedCount} 张 · ${formatFileSize(view.deletedSize)}`,
         view.status || ''
     ].filter(Boolean).join('\n');
-    const nextButtonLabel = sortedImages.length > view.pageSize ? '下一页' : '完成整理';
+    const nextButtonLabel = sortedImages.length > view.pageSize
+        ? '下一页' : (view.autoOrganizeEnabled ? '完成整理' : '浏览完成');
+    const organizeTitle = view.autoOrganizeEnabled
+        ? '开启：未评分图片进入废纸篓，已评分图片移至目标目录。点击关闭，并取消待提交轮次的文件操作。'
+        : '关闭：仅浏览和打分，翻页及退出都不删除或移动图片。再次开启仅对之后提交的轮次生效。';
+    const nextTitle = view.autoOrganizeEnabled
+        ? '整理并进入下一页（↓ / 空格）。保留最近 5 轮；更早轮次或退出时提交整理，未评分图片进入系统废纸篓。'
+        : '仅浏览下一页（↓ / 空格），保留最近 5 轮评分记录，不删除或移动图片。';
 
     return `
         ${renderWaterfallLayoutSwitch(view.pageSize)}
+        <button type="button" class="waterfall-config-btn waterfall-organize-toggle${view.autoOrganizeEnabled ? ' active' : ''}"
+            data-waterfall-action="toggle-auto-organize" aria-pressed="${view.autoOrganizeEnabled}"
+            title="${escapeAttribute(organizeTitle)}" ${view.isProcessing ? 'disabled' : ''}>
+            ${waterfallAutoOrganizeChanging ? '切换中…' : `自动整理：${view.autoOrganizeEnabled ? '开' : '关'}`}
+        </button>
         <button type="button" class="waterfall-config-btn" data-waterfall-action="select-target"
             title="${escapeAttribute(migrateTargetFolder || '选择已评分图片的目标文件夹')}">${migrateTargetFolder ? '目标目录' : '选择目录'}</button>
         ${renderWaterfallPreviousButton(view)}
         <button type="button" class="waterfall-next-btn" data-waterfall-action="next"
-            title="整理并进入下一页（↓ / 空格）。保留最近 5 轮；更早轮次或退出时提交整理，未评分图片进入系统废纸篓。"
+            title="${escapeAttribute(nextTitle)}"
             ${view.isProcessing || view.pageImages.length === 0 ? 'disabled' : ''}>
             ${view.isProcessing ? '整理中…' : nextButtonLabel}
         </button>
@@ -174,7 +188,7 @@ function renderWaterfallErrorField(label, value) {
 
 function calculateWaterfallTwoCardWidths(images, frameHeight, availableWidth, gap) {
     if (!frameHeight || !availableWidth || images.some(image => !image.naturalWidth || !image.naturalHeight)) return [];
-    const desiredWidths = images.map(image => frameHeight * image.naturalWidth / image.naturalHeight + 2);
+    const desiredWidths = images.map(image => frameHeight * image.naturalWidth / image.naturalHeight);
     const totalWidth = desiredWidths.reduce((sum, width) => sum + width, 0);
     const scale = Math.min(1, Math.max(0, availableWidth - gap) / totalWidth);
     return desiredWidths.map(width => width * scale);
@@ -282,6 +296,10 @@ function handleWaterfallGridClick(event) {
         void copyWaterfallImage(actionButton);
         return true;
     }
+    if (action === 'toggle-auto-organize') {
+        void toggleWaterfallAutoOrganize();
+        return true;
+    }
     if (action === 'score') {
         waterfallSession.score(actionButton.dataset.path, actionButton.dataset.score);
         renderWaterfallPage();
@@ -326,6 +344,25 @@ async function copyWaterfallImage(button) {
     }
 }
 
+async function toggleWaterfallAutoOrganize() {
+    const view = getWaterfallView();
+    if (isFolderLoading || view.isProcessing) return;
+    waterfallAutoOrganizeChanging = true;
+    renderWaterfallPage();
+    try {
+        const result = await window.electronAPI.setWaterfallAutoOrganize(!view.autoOrganizeEnabled);
+        if (!result?.success || typeof result.enabled !== 'boolean') {
+            throw new Error(result?.error || '无法切换自动整理');
+        }
+        waterfallSession.setAutoOrganizeEnabled(result.enabled);
+    } catch (error) {
+        alert(`切换自动整理失败：${error.message || error}`);
+    } finally {
+        waterfallAutoOrganizeChanging = false;
+        if (currentViewMode === 'waterfall') renderWaterfallPage();
+    }
+}
+
 function handleWaterfallContextMenu(event) {
     if (currentViewMode !== 'waterfall') return false;
     const imagePath = event.target.closest('.waterfall-card')?.dataset.waterfallPath;
@@ -349,6 +386,7 @@ function openWaterfallImageFromEvent(event) {
 }
 
 function setWaterfallPageSize(value) {
+    if (waterfallAutoOrganizeChanging) return;
     if (!waterfallSession.setPageSize(value)) return;
     const { pageSize } = getWaterfallView();
     localStorage.setItem('macimage:waterfallPageSize', String(pageSize));
@@ -358,6 +396,7 @@ function setWaterfallPageSize(value) {
 
 function handleWaterfallWheel(event) {
     if (currentViewMode !== 'waterfall') return false;
+    if (waterfallAutoOrganizeChanging) return true;
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
 
     const normalizedDelta = event.deltaMode === 1 ? event.deltaY * 40 : event.deltaY;
@@ -372,7 +411,7 @@ async function selectWaterfallTargetFolder() {
 }
 
 async function advanceWaterfallPage() {
-    if (isFolderLoading) return;
+    if (isFolderLoading || waterfallAutoOrganizeChanging) return;
     const sourceFolder = currentFolder;
     const operation = waterfallSession.advance(sortedImages, {
         targetFolder: migrateTargetFolder,
@@ -392,7 +431,7 @@ async function advanceWaterfallPage() {
 }
 
 async function restorePreviousWaterfallPage() {
-    if (isFolderLoading) return;
+    if (isFolderLoading || waterfallAutoOrganizeChanging) return;
     const sourceFolder = currentFolder;
     const operation = waterfallSession.restore(images);
     activeWaterfallOperations.add(operation);

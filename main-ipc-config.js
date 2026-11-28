@@ -63,7 +63,7 @@ function registerConfigHandlers({ ipcMain, store, dialog, getMainWindow, fsp }) 
         try {
             const { filePath } = await dialog.showSaveDialog(getMainWindow(), {
                 title: '导出配置',
-                defaultPath: `macimage-config-${Date.now()}.json`,
+                defaultPath: `leonimage-config-${Date.now()}.json`,
                 filters: [{ name: 'JSON', extensions: ['json'] }]
             });
 
