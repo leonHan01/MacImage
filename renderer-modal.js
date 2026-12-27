@@ -1,4 +1,5 @@
 let modalTagsExpanded = false;
+let currentModalImagePath = null;
 
 function openImageModal(index, { closeOnImageClick = false } = {}) {
     currentImageIndex = index;
@@ -38,6 +39,7 @@ function toggleModalTags() {
 function closeModal() {
     imageModal.classList.remove('show');
     currentImageIndex = -1;
+    currentModalImagePath = null;
     closeModalOnImageClick = false;
     resetImageTransform();
 }
@@ -52,6 +54,7 @@ function updateModalImage() {
     if (currentImageIndex < 0 || currentImageIndex >= sortedImages.length) return;
     
     const img = sortedImages[currentImageIndex];
+    currentModalImagePath = img.path;
     const modalImage = document.getElementById('modalImage');
     modalImage.src = toFileUrl(img.path);
     modalImage.title = '双击或按 F 添加或取消红心标签';
@@ -61,6 +64,23 @@ function updateModalImage() {
     document.getElementById('modalImageIndex').textContent = `${currentImageIndex + 1} / ${sortedImages.length}`;
     
     renderModalTagList(img);
+}
+
+function syncModalWithImages() {
+    if (!imageModal.classList.contains('show')) return;
+    if (sortedImages.length === 0) {
+        closeModal();
+        return;
+    }
+
+    const retainedIndex = sortedImages.findIndex(image => image.path === currentModalImagePath);
+    currentImageIndex = retainedIndex >= 0
+        ? retainedIndex
+        : Math.min(Math.max(currentImageIndex, 0), sortedImages.length - 1);
+    if (sortedImages[currentImageIndex].path !== currentModalImagePath) resetImageTransform();
+    updateModalImage();
+    updateZoomDisplay();
+    updateImageCursor();
 }
 
 function renderModalTagList(img) {

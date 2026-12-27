@@ -70,6 +70,11 @@ class Store {
                 matches INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS image_hash_migrations (
+                hash TEXT PRIMARY KEY,
+                legacy_hash TEXT NOT NULL
+            );
         `);
 
         this.load();
@@ -404,6 +409,26 @@ class Store {
         `).all(hash).map(row => row.tag);
     }
 
+    migrateImageMetadata(legacyHash, hash) {
+        if (!/^[a-f0-9]{32}$/.test(legacyHash) || !/^[a-f0-9]{64}$/.test(hash)) return;
+        if (this.db.prepare('SELECT 1 FROM image_hash_migrations WHERE hash = ?').get(hash)) return;
+
+        // Keep the old records for files not encountered yet. Remember each
+        // destination so opening a second copy cannot resurrect deleted tags.
+        this.runTransaction(() => {
+            this.db.prepare('INSERT INTO image_hash_migrations (hash, legacy_hash) VALUES (?, ?)')
+                .run(hash, legacyHash);
+            this.db.prepare(`
+                INSERT OR IGNORE INTO image_tags (hash, tag)
+                SELECT ?, tag FROM image_tags WHERE hash = ?
+            `).run(hash, legacyHash);
+            this.db.prepare(`
+                INSERT OR IGNORE INTO image_scores (hash, rating, wins, matches, updated_at)
+                SELECT ?, rating, wins, matches, updated_at FROM image_scores WHERE hash = ?
+            `).run(hash, legacyHash);
+        });
+    }
+
     addImageTag(hash, tag) {
         if (typeof hash !== 'string' || !hash || typeof tag !== 'string' || !tag) {
             return this.getImageTags(hash);
@@ -517,6 +542,14 @@ class Store {
                 const score = ratingModel.normalize(value);
                 statement.run(hash, score.rating, score.wins, score.matches, now);
             });
+            // Old backups use the prefix fingerprint. Full-hash records in
+            // the same backup take precedence over their legacy counterparts.
+            this.db.prepare(`
+                INSERT OR IGNORE INTO image_scores (hash, rating, wins, matches, updated_at)
+                SELECT migration.hash, score.rating, score.wins, score.matches, score.updated_at
+                FROM image_hash_migrations AS migration
+                JOIN image_scores AS score ON score.hash = migration.legacy_hash
+            `).run();
         });
     }
 
@@ -537,6 +570,7 @@ class Store {
                 DELETE FROM image_hashes;
                 DELETE FROM image_tags;
                 DELETE FROM image_scores;
+                DELETE FROM image_hash_migrations;
             `);
         });
         this.data = {};

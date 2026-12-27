@@ -12,7 +12,7 @@ function registerServerImageHandlers(deps) {
         fsp,
         getMainWindow,
         store,
-        getAvailablePath,
+        reserveAvailablePath,
         getServerDownloadDirectory,
         selectDirectory
     } = deps;
@@ -65,6 +65,7 @@ function registerServerImageHandlers(deps) {
 
         reportProgress('downloading');
         const downloadResults = await mapWithConcurrency(pictures, downloadConcurrency, async (picture) => {
+            let destination;
             try {
                 if (!picture || !Number.isInteger(picture.id) || typeof picture.imageUrl !== 'string') {
                     throw new Error('图片数据缺少 id 或 imageUrl');
@@ -82,15 +83,19 @@ function registerServerImageHandlers(deps) {
 
                 const sourceName = picture.fileName || path.basename(imageUrl.pathname) || `${picture.id}.jpg`;
                 const safeName = path.basename(sourceName).replace(/[^a-zA-Z0-9._-]/g, '_') || `${picture.id}.jpg`;
-                const destination = await getAvailablePath(
+                const contents = Buffer.from(await imageResponse.arrayBuffer());
+                destination = await reserveAvailablePath(
                     path.join(downloadDirectory, safeName),
                     (index) => path.join(downloadDirectory, `${picture.id}-${index}-${safeName}`)
                 );
-                await fsp.writeFile(destination, Buffer.from(await imageResponse.arrayBuffer()));
+                await fsp.writeFile(destination, contents);
 
                 successfulCount++;
                 return { success: true, id: picture.id, path: destination };
             } catch (error) {
+                if (destination) {
+                    await fsp.unlink(destination).catch(() => {});
+                }
                 failedCount++;
                 return { success: false, id: picture?.id, error: error.message };
             } finally {

@@ -4,6 +4,7 @@ function renderImages() {
     let filteredImages = getFilteredImages();
     filteredImages = sortImages(filteredImages);
     sortedImages = filteredImages;
+    syncModalWithImages();
     cancelGalleryWork();
     updateImageGridViewClass();
     

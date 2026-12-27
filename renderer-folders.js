@@ -1,9 +1,11 @@
 let isFolderLoading = false;
+let directoryLoadVersion = 0;
 let pendingDirectoryMetadataUpdates = new Map();
 let directoryMetadataRenderTimer = null;
 
 function queueDirectoryMetadataUpdates(data) {
     if (!data || data.dirPath !== currentFolder || !Array.isArray(data.updates)) return;
+    if (data.requestId !== undefined && data.requestId !== directoryLoadVersion) return;
 
     data.updates.forEach((update) => {
         if (update && typeof update.path === 'string') {
@@ -169,19 +171,32 @@ async function openQuickFolder() {
 }
 
 async function loadFolder(folderPath, options = {}) {
+    const version = ++directoryLoadVersion;
     currentFolder = folderPath;
-    resetWaterfallReviewSession();
+    closeModal();
     resetPendingDirectoryMetadataUpdates();
     isFolderLoading = true;
+    imageCollection.replace([]);
+    sortedImages = [];
+    currentFolderEl.textContent = folderPath;
+    currentFolderEl.title = folderPath;
+    renderEmptyImageGrid();
     try {
-        const [folderImages, pendingWaterfallPaths] = await Promise.all([
-            window.electronAPI.readDirectory(folderPath),
-            window.electronAPI.getWaterfallPendingPaths()
+        await waitForWaterfallOperations();
+        if (version !== directoryLoadVersion) return false;
+        const [folderImages, pendingPages] = await Promise.all([
+            window.electronAPI.readDirectory(folderPath, version),
+            window.electronAPI.getWaterfallPendingPages()
         ]);
-        const pendingPathSet = new Set(Array.isArray(pendingWaterfallPaths) ? pendingWaterfallPaths : []);
+        if (version !== directoryLoadVersion) return false;
+        const pendingPathSet = new Set(pendingPages.flatMap(page => page.paths));
+        resetWaterfallReviewSession(folderImages, pendingPages);
         imageCollection.replace(folderImages.filter(img => !pendingPathSet.has(img.path)));
+    } catch (error) {
+        if (version !== directoryLoadVersion) return false;
+        throw error;
     } finally {
-        isFolderLoading = false;
+        if (version === directoryLoadVersion) isFolderLoading = false;
     }
     resetRandomSortOrder();
     duplicateGroups = [];
@@ -194,6 +209,7 @@ async function loadFolder(folderPath, options = {}) {
     updateOpenCurrentFolderButton();
     refreshAfterImageMembershipChange();
     scheduleDirectoryMetadataRender();
+    return true;
 }
 
 function refreshAfterImageMembershipChange() {
@@ -238,7 +254,7 @@ async function loadImageFile(imageInfo) {
     selectedFilterTags = [];
     filterNoTag = false;
     closeModal();
-    await loadFolder(imageInfo.folderPath);
+    if (!await loadFolder(imageInfo.folderPath)) return;
     revealImageInList(imageInfo.filePath);
     await addRecentOpenFile(imageInfo.filePath, imageInfo.folderPath);
 }

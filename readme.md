@@ -4,6 +4,10 @@ MacImage is a macOS image browsing and organization tool built with Electron. It
 
 [简体中文](readme.zh-CN.md)
 
+[Getting started](#getting-started) · [Basic workflow](#basic-workflow) · [Keyboard shortcuts](#keyboard-shortcuts) · [Data and cache locations](#data-and-cache-locations)
+
+Start with one folder and check the thumbnail view. To include another directory, open it separately. The scan only reads the selected level.
+
 ## Features
 
 - Image browsing
@@ -70,7 +74,7 @@ MacImage is a macOS image browsing and organization tool built with Electron. It
 ### Install dependencies
 
 ```bash
-npm install
+npm ci
 ```
 
 ### Start the development version
@@ -138,6 +142,10 @@ Application data and thumbnail caches are stored under Electron’s `userData` d
 - `config.json`: the legacy JSON configuration. On the first upgrade it is migrated to `macimage.db`, and a `config.json.pre-sqlite.bak` backup is retained.
 - `thumbnails/`: small grid-thumbnail cache generated from image fingerprints. Waterfall and competition views load original files directly and do not persist large previews.
 - `server-downloads/`: default download folder for server images when no custom folder is selected.
+
+Image identity uses SHA-256 over the complete file. Legacy fingerprints based on the first 64KB are upgraded as images are read, preserving existing tags and ratings. The first upgrade rereads files to calculate their identities. Metadata previously merged by a legacy fingerprint cannot be attributed retroactively, so it is preserved on the corresponding images; subsequent edits are independent. Legacy rating backups remain importable.
+
+The main process retains pending waterfall pages. Returning to a folder after navigation, undo, or reopening the window restores its available previous pages.
 
 On macOS, this directory is typically:
 
