@@ -1,5 +1,5 @@
 function registerFileOperationHandlers({
-    ipcMain, path, imageFileOperations,
+    ipcMain, path, imageFileOperations, fsp = require('node:fs/promises'),
     readAutoOrganizeEnabled = () => true,
     writeAutoOrganizeEnabled = () => {}
 }) {
@@ -104,7 +104,7 @@ function registerFileOperationHandlers({
                 success: true, moved: [], deleted: [], failures: [],
                 pending: retainedPage.paths.map(originalPath => ({ originalPath })),
                 pendingBatchId: retainedPage.paths.length > 0 ? retainedPage.id : null,
-                releasedBatchIds: [],
+                releasedBatchIds: [], skippedPaths: [],
                 autoOrganize: organizePage
             };
             while (retainedPages.length > retainedPageLimit) {
@@ -112,11 +112,13 @@ function registerFileOperationHandlers({
                 const committed = await commitPage(oldestPage);
                 result.moved.push(...committed.moved);
                 result.deleted.push(...committed.deleted);
+                result.skippedPaths.push(...(committed.skippedPaths || []));
                 result.failures.push(...committed.failures);
                 result.success = result.success && committed.success;
                 const completed = new Set([
                     ...committed.moved.map(item => item.originalPath),
                     ...committed.deleted.map(item => item.originalPath),
+                    ...(committed.skippedPaths || []),
                     ...(committed.preservedPaths || [])
                 ]);
                 const remaining = oldestPage.paths.filter(imagePath => !completed.has(imagePath));
@@ -174,9 +176,36 @@ function registerFileOperationHandlers({
         }
     }
 
-    function commitPage(page) {
+    async function isMissingSource(sourcePath) {
+        try {
+            await fsp.lstat(sourcePath);
+            return false;
+        } catch (error) {
+            if (error.code !== 'ENOENT') return false;
+            // A disconnected volume can also return ENOENT for every file on it.
+            const parent = await fsp.stat(path.dirname(sourcePath)).catch(() => null);
+            return parent?.isDirectory() === true;
+        }
+    }
+
+    async function commitPage(page) {
         if (!autoOrganizeEnabled || page.autoOrganize === false) return preservePage(page.paths);
-        return performPageOperations(getRatedImages(page.ratedImages), page.unratedPaths, page.targetFolder);
+        const missing = await Promise.all(page.paths.map(isMissingSource));
+        const skipped = new Set(page.paths.filter((_, index) => missing[index]));
+        const rated = page.ratedImages.filter(item => !skipped.has(item.path));
+        const unrated = page.unratedPaths.filter(sourcePath => !skipped.has(sourcePath));
+        const result = await performPageOperations(getRatedImages(rated), unrated, page.targetFolder);
+
+        // Files can disappear during the operation. Electron's trash errors may lack a code.
+        for (const failure of result.failures) {
+            if ((!failure.code || failure.code === 'ENOENT') && await isMissingSource(failure.path)) {
+                skipped.add(failure.path);
+            }
+        }
+        return {
+            ...result, skippedPaths: [...skipped],
+            failures: result.failures.filter(failure => !skipped.has(failure.path))
+        };
     }
 
     function preservePage(paths) {

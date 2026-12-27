@@ -118,7 +118,21 @@ function renderInitialState() {
     updateCompetitionLauncherState();
 }
 
+function getDefaultQuickFolder() {
+    return quickOpenFolders.find(folder => folder.name?.trim().toLowerCase() === 'down')
+        || quickOpenFolders.find(folder => getFolderDisplayName(folder.path).toLowerCase() === 'down');
+}
+
+async function openDefaultFolder() {
+    const folder = getDefaultQuickFolder();
+    if (!folder || currentFolder) return;
+    const exists = await window.electronAPI.directoryExists(folder.path);
+    // Finder or a manual selection can open a different folder while the drive is checked.
+    if (exists && !currentFolder) await loadFolder(folder.path);
+}
+
 function initQuickOpenFolders() {
+    const previousSelection = quickFolderSelect.value;
     const groups = [];
 
     if (quickOpenFolders.length > 0) {
@@ -142,6 +156,12 @@ function initQuickOpenFolders() {
     }
 
     quickFolderSelect.innerHTML = groups.join('');
+    const down = getDefaultQuickFolder();
+    if (previousSelection && [...quickOpenFolders, ...recentOpenFiles].some(item => item.path === previousSelection)) {
+        quickFolderSelect.value = previousSelection;
+    } else if (down) {
+        quickFolderSelect.value = down.path;
+    }
 }
 
 async function openFolder() {
@@ -171,12 +191,30 @@ async function openQuickFolder() {
     await loadFolder(folderPath);
 }
 
+async function refreshCurrentFolder() {
+    if (!currentFolder || isFolderLoading) return;
+    const version = directoryLoadVersion;
+    const folderPath = currentFolder;
+    try {
+        const exists = await window.electronAPI.directoryExists(folderPath);
+        if (version !== directoryLoadVersion) return;
+        if (!exists) {
+            alert(`当前文件夹不存在或未挂载：\n${folderPath}`);
+            return;
+        }
+        await loadFolder(folderPath, { refresh: true, preserveDeleteHistory: true });
+    } catch (error) {
+        alert(`刷新文件夹失败：${error.message}`);
+    }
+}
+
 async function loadFolder(folderPath, options = {}) {
     const version = ++directoryLoadVersion;
     currentFolder = folderPath;
     closeModal();
     resetPendingDirectoryMetadataUpdates();
     isFolderLoading = true;
+    updateOpenCurrentFolderButton();
     imageCollection.replace([]);
     sortedImages = [];
     currentFolderEl.textContent = folderPath;
@@ -191,15 +229,18 @@ async function loadFolder(folderPath, options = {}) {
         ]);
         if (version !== directoryLoadVersion) return false;
         const pendingPaths = new Set(pendingPages.flatMap(page => page.paths));
-        resetWaterfallReviewSession(folderImages, pendingPages);
+        resetWaterfallReviewSession(folderImages, pendingPages, options.refresh);
         imageCollection.replace(folderImages.filter(image => !pendingPaths.has(image.path)));
     } catch (error) {
         if (version !== directoryLoadVersion) return false;
         throw error;
     } finally {
-        if (version === directoryLoadVersion) isFolderLoading = false;
+        if (version === directoryLoadVersion) {
+            isFolderLoading = false;
+            updateOpenCurrentFolderButton();
+        }
     }
-    resetRandomSortOrder();
+    if (!options.refresh) resetRandomSortOrder();
     duplicateGroups = [];
     duplicateScanCompleted = false;
     smallImageCandidates = [];
@@ -209,7 +250,6 @@ async function loadFolder(folderPath, options = {}) {
     if (!options.preserveDeleteHistory) {
         deleteHistory = [];
     }
-    updateOpenCurrentFolderButton();
     refreshAfterImageMembershipChange();
     scheduleDirectoryMetadataRender();
     return true;
@@ -252,6 +292,8 @@ function updateOpenCurrentFolderButton() {
     if (button) {
         button.disabled = !currentFolder;
     }
+    const refreshButton = document.getElementById('refreshFolderBtn');
+    if (refreshButton) refreshButton.disabled = !currentFolder || isFolderLoading;
 }
 
 async function loadImageFile(imageInfo) {

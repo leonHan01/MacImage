@@ -1,7 +1,22 @@
 node_modules/
 dist/
 .DS_Store
+._*
 *.log
 npm-debug.log*
-.env
 icon.iconset/
+
+# Local environment files and shared templates
+.env
+.env.*
+!.env.example
+!.env.*.example
+!.env.sample
+!.env.template
+
+# Electron packaging and test output
+/release/
+/coverage/
+*.blockmap
+builder-debug.yml
+builder-effective-config.yaml

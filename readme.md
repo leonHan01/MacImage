@@ -4,6 +4,16 @@ LeonImage is a macOS image browsing and organization tool built with Electron. I
 
 [简体中文](readme.zh-CN.md)
 
+[Getting started](#getting-started) · [Basic workflow](#basic-workflow) · [Download server images in a browser](#download-server-images-in-a-browser) · [Keyboard shortcuts](#keyboard-shortcuts) · [Data and cache locations](#data-and-cache-locations)
+
+**Before downloading from a server**, check the destination folder and try one image first. A successful local save triggers a request to delete the server copy.
+
+## Download server images in a browser
+
+LeonImage starts the web service in a background terminal session. Click the download button in the desktop app to open [LeonImage Web](http://127.0.0.1:4317). Run `npm run web` from the project directory to start the service manually. The service listens on loopback.
+
+Choose a batch size and start the download. As soon as each original is saved to the folder configured in the desktop app, the web service asks Leon to delete the server copy. If the download or save fails, the service skips deletion. If deletion fails, the local file stays in place and the page lists the error separately.
+
 ## Features
 
 - Image browsing
@@ -32,7 +42,8 @@ LeonImage is a macOS image browsing and organization tool built with Electron. I
   - Use number keys `1`–`8` to select an image in the competition window.
 
 - Large-image waterfall review
-  - Review images in a 2-card, 3-card, or 10-card layout; the 2-card layout fits image proportions and keeps the cards adjacent on the left.
+  - Choose 2, 3, 10, 20, or 50 images per page in the toolbar. The 20-image layout uses 5 columns and 4 rows, and the 50-image layout uses 10 columns and 5 rows. The 2-card layout fits image proportions and keeps the cards adjacent on the left.
+  - In the 20- and 50-image layouts, hover over a narrow card or focus it with the keyboard to reveal its copy and rating buttons.
   - Right-click an image in any layout to mark it as 1 point.
   - Use a single compact toolbar, with transparent copy and rating buttons over the images and filenames hidden to preserve viewing space.
   - Highlight rated images with a blue border; clearing the rating removes the highlight.
@@ -62,9 +73,8 @@ LeonImage is a macOS image browsing and organization tool built with Electron. I
   - Keep up to 12 recently opened image records.
 
 - Server image downloads
-  - Fetch 1–1,000 random images from the configured Leon service and download them locally.
+  - Open the download page in your browser from the desktop toolbar. Download 1–9,999 random images from the Leon service per batch.
   - Configure the download folder and 1–10 concurrent download workers.
-  - After successful downloads, the application requests deletion of the corresponding records from the server.
 
 - Configuration management
   - Export tags, categories, and competition ratings to a JSON file.
@@ -84,7 +94,7 @@ LeonImage is a macOS image browsing and organization tool built with Electron. I
 ### Install dependencies
 
 ```bash
-npm install
+npm ci
 ```
 
 ### Start the development version
@@ -140,8 +150,7 @@ After assigning a single-letter shortcut to a custom tag, press that letter duri
 - Emptying the trash permanently deletes its images and cannot be undone.
 - Image migration moves files; it does not copy them. Files are removed from the source folder.
 - Back up the current configuration before importing. Import replaces the corresponding tags, categories, or competition ratings.
-- The server-image feature requires an accessible Leon service. The current endpoint is defined in `main-ipc-server-images.js` and is not configurable from the UI.
-- Successfully downloaded server images are followed by a request to delete the corresponding server records. Make sure server data is backed up if necessary.
+- The download page requires an accessible Leon service.
 - The application only scans direct child files in the selected folder and does not scan subdirectories automatically.
 
 ## Data and cache locations

@@ -2,6 +2,7 @@ const registerConfigHandlers = require('./main-ipc-config');
 const registerFileOperationHandlers = require('./main-ipc-file-operations');
 const registerImageLibraryHandlers = require('./main-ipc-image-library');
 const registerServerImageHandlers = require('./main-ipc-server-images');
+const { serviceUrl } = require('./main-download-web');
 
 function registerIpcHandlers(deps) {
     const {
@@ -17,7 +18,8 @@ function registerIpcHandlers(deps) {
         imageLibrary,
         imageFileOperations,
         fileOperations,
-        getServerDownloadDirectory
+        getServerDownloadDirectory,
+        ensureDownloadWebService
     } = deps;
 
     const {
@@ -38,6 +40,7 @@ function registerIpcHandlers(deps) {
     const fileOperationServices = registerFileOperationHandlers({
         ipcMain,
         path,
+        fsp,
         imageFileOperations,
         readAutoOrganizeEnabled: () => store.get?.('waterfallAutoOrganize') !== false,
         writeAutoOrganizeEnabled: enabled => store.set('waterfallAutoOrganize', enabled)
@@ -53,6 +56,11 @@ function registerIpcHandlers(deps) {
         dialog,
         getMainWindow,
         fsp
+    });
+
+    ipcMain.handle('open-server-download-page', async () => {
+        await ensureDownloadWebService();
+        await shell.openExternal(serviceUrl);
     });
 
     ipcMain.handle('open-folder-dialog', async () => {

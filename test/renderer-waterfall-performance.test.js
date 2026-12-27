@@ -19,7 +19,7 @@ function element(innerHTML = '', classNames = '') {
 
 // Track the expensive boundary: replacing the grid discards loaded images.
 // The small DOM fixture keeps real card identities across subsequent updates.
-function renderer() {
+function renderer(imageCount = 20) {
     const toolbar = element();
     const alerts = [];
     let gridWrites = 0;
@@ -71,13 +71,14 @@ function renderer() {
         querySelector: selector => nodes.get(selector) || null
     };
     const context = vm.createContext({
-        MacImageWaterfallSession, initialWaterfallPageSize: 10, WATERFALL_PAGE_SIZES: [2, 3, 10],
+        MacImageWaterfallSession, initialWaterfallPageSize: 10, WATERFALL_PAGE_SIZES: MacImageWaterfallSession.pageSizes,
+        localStorage: { setItem(key, value) { this[key] = value; } },
         WATERFALL_WHEEL_PAGE_THRESHOLD: 80, WATERFALL_WHEEL_RESET_MS: 240,
         currentViewMode: 'waterfall', currentFolder: '/photos', migrateTargetFolder: '/rated',
         isFolderLoading: false, imageGrid: grid,
         alert: message => alerts.push(message),
         document: { getElementById: id => id === 'waterfallToolbar' ? toolbar : null },
-        sortedImages: Array.from({ length: 20 }, (_, index) => ({
+        sortedImages: Array.from({ length: imageCount }, (_, index) => ({
             path: `/photos/${index}.jpg`, name: `${index}.jpg`, size: 100
         })),
         window: { electronAPI: {} },
@@ -93,6 +94,31 @@ function renderer() {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'renderer-waterfall.js'), 'utf8'), context);
     context.renderWaterfallPage();
     return { context, grid, toolbar, alerts, cards: () => cards, writes: () => gridWrites, imageRenders: () => imageRenders };
+}
+
+for (const size of [20, 50]) {
+    test(`${size}-card layout saves the choice, reuses rated cards and shows a partial last page`, async () => {
+        const app = renderer(size + 3);
+        const { context } = app;
+        context.setWaterfallPageSize(String(size));
+        assert.equal(context.localStorage['macimage:waterfallPageSize'], String(size));
+        assert.match(app.toolbar.innerHTML, new RegExp(`data-layout-size="${size}"\\s+aria-pressed="true"`));
+        assert.equal(app.cards().length, size);
+        const last = app.cards().at(-1);
+        context.handleWaterfallContextMenu({ target: { closest: () => last } });
+        assert.equal(app.cards().at(-1), last);
+        assert.equal(last.classList.contains('is-rated'), true);
+        context.window.electronAPI.processWaterfallPage = async page => {
+            assert.equal(page.pageSize, size);
+            assert.equal(page.unratedPaths.length, size - 1);
+            assert.equal(page.ratedImages[0].path, last.dataset.waterfallPath);
+            return { success: true, pendingBatchId: 'round-1',
+                pending: page.imagePaths.map(originalPath => ({ originalPath })) };
+        };
+        await context.advanceWaterfallPage();
+        assert.equal(app.cards().length, 3);
+        assert.equal(app.cards()[0].dataset.waterfallPath, `/photos/${size}.jpg`);
+    });
 }
 
 test('auto organize shortcut suppresses duplicate requests and keeps browsing and rating available when off', async () => {

@@ -41,7 +41,7 @@ function folderRenderer(api, session = sessionModule.create()) {
         window: { electronAPI: { onDirectoryImageMetadata: noop, getWaterfallPendingPages: async () => [], ...api } },
         closeModal: noop, renderEmptyImageGrid: noop,
         waitForWaterfallOperations: async () => {},
-        resetWaterfallReviewSession: (images, pendingPages) => session.reset({ images, pendingPages })
+        resetWaterfallReviewSession: (images, pendingPages, preserveScores) => session.reset({ images, pendingPages, preserveScores })
     });
     loadScript(context, 'renderer-folders.js');
     for (const name of ['resetRandomSortOrder', 'updateOpenCurrentFolderButton', 'refreshAfterImageMembershipChange', 'updateImageCount']) {
@@ -240,6 +240,56 @@ test('filtering out the previewed image keeps the display and delete target cons
     collection.applyMetadata(collection.items.map(image => ({ path: image.path, tags: [] })));
     context.renderImages();
     assert.equal(context.getCurrentModalImage(), null);
+});
+
+test('default opening skips an unmounted drive and respects a folder chosen during startup', async () => {
+    const mount = deferred();
+    const reads = [];
+    const context = folderRenderer({
+        directoryExists: async () => false,
+        readDirectory: async folder => { reads.push(folder); return []; }
+    });
+    context.quickOpenFolders = [{ name: 'down', path: '/drive/down' }];
+    await context.openDefaultFolder();
+    assert.deepEqual(reads, []);
+    context.window.electronAPI.directoryExists = () => mount.promise;
+    const startup = context.openDefaultFolder();
+    await context.loadFolder('/finder');
+    mount.resolve(true);
+    await startup;
+    assert.deepEqual(reads, ['/finder']);
+    assert.equal(context.currentFolder, '/finder');
+});
+
+test('refresh rescans the active folder and preserves undo and scores for remaining images', async () => {
+    const session = sessionModule.create();
+    const reads = [];
+    let mounted = true;
+    const context = folderRenderer({
+        directoryExists: async () => mounted,
+        readDirectory: async folder => {
+            reads.push(folder);
+            return [{ path: '/down/a.jpg' }, { path: reads.length === 1 ? '/down/b.jpg' : '/down/c.jpg' }];
+        }
+    }, session);
+    await context.refreshCurrentFolder();
+    await context.loadFolder('/down');
+    session.score('/down/a.jpg', 3);
+    session.score('/down/b.jpg', 2);
+    const history = context.deleteHistory;
+    await context.refreshCurrentFolder();
+    assert.deepEqual(reads, ['/down', '/down']);
+    assert.deepEqual(context.images.map(image => image.path), ['/down/a.jpg', '/down/c.jpg']);
+    assert.equal(context.deleteHistory, history);
+    assert.deepEqual([...session.snapshot().scores], [['/down/a.jpg', 3]]);
+
+    mounted = false;
+    let warning;
+    context.alert = message => { warning = message; };
+    await context.refreshCurrentFolder();
+    assert.match(warning, /未挂载/);
+    assert.equal(reads.length, 2);
+    assert.equal(context.images.length, 2);
 });
 
 test('a late directory response cannot overwrite the latest selected folder', async () => {

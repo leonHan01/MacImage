@@ -10,16 +10,18 @@ document.addEventListener('fullscreenchange', syncWaterfallFullscreen);
 setSidebarCollapsed(isSidebarCollapsed, { persist: false });
 bindElectronEvents();
 
-init().then(() => {
-    return window.electronAPI.rendererReady();
+init().then(async () => {
+    await window.electronAPI.rendererReady();
+    await openDefaultFolder();
 }).catch((error) => {
     console.error('Failed to initialize app:', error);
 });
 
 function bindToolbarEvents() {
     document.getElementById('openFolderBtn').addEventListener('click', openFolder);
-    document.getElementById('loadServerImagesBtn').addEventListener('click', loadServerImages);
+    document.getElementById('loadServerImagesBtn').addEventListener('click', openServerDownloadPage);
     document.getElementById('openCurrentFolderBtn').addEventListener('click', openCurrentFolderInFinder);
+    document.getElementById('refreshFolderBtn').addEventListener('click', refreshCurrentFolder);
     document.getElementById('toggleSidebarBtn').addEventListener('click', toggleSidebar);
     document.getElementById('quickOpenFolderBtn').addEventListener('click', openQuickFolder);
 }

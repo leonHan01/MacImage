@@ -8,9 +8,14 @@ const { createFileOperationUtils } = require('./file-operation-utils');
 const { createImageFileOperations } = require('./image-file-operations');
 const { mapWithConcurrency } = require('./async-utils');
 const registerIpcHandlers = require('./main-ipc-handlers');
+const { createDownloadWebLauncher } = require('./main-download-web');
 
 const fsp = fs.promises;
 const fileOperations = createFileOperationUtils({ fsp, path });
+const webLauncherPath = app.isPackaged
+    ? path.join(process.resourcesPath, 'start-leonimage-web.command')
+    : path.join(__dirname, 'scripts', 'start-leonimage-web.command');
+const ensureDownloadWebService = createDownloadWebLauncher(webLauncherPath);
 
 let mainWindow;
 let store;
@@ -275,9 +280,11 @@ app.whenReady().then(() => {
         imageLibrary,
         imageFileOperations,
         fileOperations,
-        getServerDownloadDirectory: () => path.join(userDataPath, 'server-downloads')
+        getServerDownloadDirectory: () => path.join(userDataPath, 'server-downloads'),
+        ensureDownloadWebService
     });
     createWindow();
+    void ensureDownloadWebService().catch(error => console.error('Failed to start download web service:', error));
     getImageFilesFromArgv(process.argv).forEach(openImageFromSystem);
 
     app.on('activate', () => {

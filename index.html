@@ -80,6 +80,12 @@
                         </svg>
                     </button>
                     <div class="current-folder" id="currentFolder"></div>
+                    <button id="refreshFolderBtn" class="toolbar-icon-btn" type="button" title="刷新当前文件夹" aria-label="刷新当前文件夹" disabled>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M20 10a8 8 0 1 0 0 5"></path>
+                            <path d="M20 4v6h-6"></path>
+                        </svg>
+                    </button>
                     <button id="openCurrentFolderBtn" class="toolbar-icon-btn" title="在 Finder 中打开当前文件夹" disabled>
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
@@ -136,10 +142,7 @@
                         <button id="startCompetitionBtn" class="competition-start-btn" title="按轮数从当前文件夹优先选择参赛场数少的图片">开始</button>
                     </div>
                     <div class="server-image-loader">
-                        <label for="serverImageCountInput">下载</label>
-                        <input type="number" id="serverImageCountInput" min="1" max="9999" value="10" class="server-image-count-input" title="每次下载的图片数量">
-                        <button id="loadServerImagesBtn" class="server-image-load-btn">加载</button>
-                        <progress id="serverImageDownloadProgress" class="server-image-download-progress" value="0" max="1" hidden></progress>
+                        <button id="loadServerImagesBtn" class="server-image-load-btn" title="在默认浏览器中打开下载页">网页下载</button>
                         <span id="serverImageLoadStatus" class="server-image-load-status" aria-live="polite"></span>
                     </div>
                     <div class="image-count" id="imageCount"></div>

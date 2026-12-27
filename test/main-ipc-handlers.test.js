@@ -11,7 +11,7 @@ function registerTestHandlers(store, overrides = {}) {
     registerIpcHandlers({
         ipcMain,
         dialog: overrides.dialog || {},
-        shell: {},
+        shell: overrides.shell || {},
         nativeImage: overrides.nativeImage || {},
         clipboard: overrides.clipboard || {},
         path,
@@ -44,10 +44,21 @@ function registerTestHandlers(store, overrides = {}) {
         },
         moveHashMapping: () => {},
         moveHashMappings: () => {},
-        getServerDownloadDirectory: () => '/tmp'
+        getServerDownloadDirectory: () => '/tmp',
+        ensureDownloadWebService: overrides.ensureDownloadWebService || (async () => {})
     });
     return handlers;
 }
+
+test('the server download button opens the fixed local page in the browser', async () => {
+    const calls = [];
+    const handlers = registerTestHandlers({ get: () => undefined }, {
+        ensureDownloadWebService: async () => calls.push('ready'),
+        shell: { openExternal: async url => calls.push(url) }
+    });
+    await handlers['open-server-download-page']({}, 'https://example.test/');
+    assert.deepEqual(calls, ['ready', 'http://127.0.0.1:4317/']);
+});
 
 test('auto organize preference persists across handler registration and rejects invalid updates', async () => {
     const saved = new Map();

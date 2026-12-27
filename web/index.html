@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>图片下载 · LeonImage</title>
+    <link rel="stylesheet" href="/downloads.css">
+    <script src="/downloads.js" defer></script>
+</head>
+<body>
+    <header class="masthead">
+        <div class="shell brand"><span class="brand-mark" aria-hidden="true"></span>LeonImage</div>
+    </header>
+    <main class="shell">
+        <h1>服务端图片下载</h1>
+        <section class="download-panel" aria-labelledby="download-title">
+            <div class="download-header">
+                <div class="download-heading">
+                    <span class="download-icon" aria-hidden="true">↓</span>
+                    <div class="download-info">
+                        <h2 id="download-title">下载队列</h2>
+                        <p id="download-destination">正在读取 App 的下载目录…</p>
+                        <p>每张图片保存成功后，将自动删除服务端原图。</p>
+                    </div>
+                </div>
+                <form id="download-form" class="controls">
+                    <label for="count">下载张数</label>
+                    <input id="count" name="count" type="number" min="1" max="9999" value="10" required>
+                    <button id="download-button" class="download-button" type="submit" disabled>开始下载</button>
+                </form>
+            </div>
+            <p id="download-notice" class="download-notice" role="status" hidden></p>
+            <div id="download-report" class="download-report">
+                <div class="download-overall">
+                    <div class="progress-label"><span id="download-state" role="status">等待下载</span><output id="download-percent">0%</output></div>
+                    <progress id="download-progress" max="100" value="0" aria-label="本批下载进度"></progress>
+                    <p id="download-detail">已处理 0 张</p>
+                </div>
+                <dl class="download-metrics">
+                    <div><dt>等待</dt><dd id="download-waiting">0</dd></div>
+                    <div><dt>已保存</dt><dd id="download-saved">0</dd></div>
+                    <div><dt>下载失败</dt><dd id="download-failed">0</dd></div>
+                </dl>
+                <details id="download-errors" hidden>
+                    <summary>查看失败原因</summary>
+                    <ul id="download-error-list"></ul>
+                </details>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

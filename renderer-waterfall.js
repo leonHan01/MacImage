@@ -154,31 +154,67 @@ function renderWaterfallFeedback(view) {
         return view.status ? `<p class="waterfall-status" role="status">${escapeHtml(view.status)}</p>` : '';
     }
     const actionLabels = { move: '移入评分目标文件夹', delete: '移入系统废纸篓', process: '翻页整理', restore: '返回上一页' };
+    const groups = new Map();
+    for (const failure of failures) {
+        const { action, code, syscall } = failure;
+        const sourcePath = failure.path || failure.originalPath || '';
+        const fileName = failure.fileName || failure.file || sourcePath.split(/[\\/]/).pop();
+        const targetPath = action === 'delete' ? '系统废纸篓' : failure.targetPath;
+        const error = String(failure.error || '未返回具体错误信息');
+        const reason = normalizeWaterfallError(error, sourcePath, fileName, failure.targetPath);
+        const key = JSON.stringify([action, code || '', syscall || '', reason]);
+        if (!groups.has(key)) groups.set(key, { action, code, syscall, reason, items: [] });
+        groups.get(key).items.push({ sourcePath, targetPath, fileName, error });
+    }
+
     return `
         <section class="waterfall-errors" role="alert" aria-label="文件处理错误详情">
             <strong>${escapeHtml(view.status || '图片处理失败')}</strong>
             <ol class="waterfall-error-list">
-                ${failures.map(failure => {
-                    const sourcePath = failure.path || failure.originalPath || '';
-                    const fileName = failure.fileName || failure.file || sourcePath.split(/[\\/]/).pop() || '本页整理';
-                    const targetPath = failure.action === 'delete' ? '系统废纸篓' : failure.targetPath;
+                ${Array.from(groups.values(), ({ action, code, syscall, reason, items }) => {
+                    const [first] = items;
+                    const grouped = items.length > 1;
+                    const actionLabel = actionLabels[action] || '文件整理';
+                    const sourceLabel = action === 'process' ? '操作目录' : '源路径';
+                    const sharedTarget = items.every(item => item.targetPath === first.targetPath);
+                    const sourcePaths = items.map(item => item.sourcePath || item.fileName).filter(Boolean);
+                    const pathFields = sharedTarget
+                        ? renderWaterfallErrorField(sourceLabel, sourcePaths.join('\n'))
+                        : items.map(item => (
+                            renderWaterfallErrorField(sourceLabel, item.sourcePath || item.fileName)
+                            + renderWaterfallErrorField('目标位置', item.targetPath)
+                        )).join('');
+                    const heading = grouped ? `${actionLabel}（${items.length} 项）` : first.fileName || '本页整理';
                     return `
                         <li>
-                            <strong>${escapeHtml(fileName)}</strong>
+                            <strong>${escapeHtml(heading)}</strong>
                             <dl>
-                                ${renderWaterfallErrorField('操作', actionLabels[failure.action] || '文件整理')}
-                                ${renderWaterfallErrorField(failure.action === 'process' ? '操作目录' : '源路径', sourcePath)}
-                                ${renderWaterfallErrorField('目标位置', targetPath)}
-                                ${renderWaterfallErrorField('错误码', failure.code)}
-                                ${renderWaterfallErrorField('系统操作', failure.syscall)}
+                                ${grouped ? '' : renderWaterfallErrorField('操作', actionLabel)}
+                                ${grouped ? '' : renderWaterfallErrorField(sourceLabel, first.sourcePath)}
+                                ${sharedTarget ? renderWaterfallErrorField('目标位置', first.targetPath) : ''}
+                                ${renderWaterfallErrorField('错误码', code)}
+                                ${renderWaterfallErrorField('系统操作', syscall)}
                             </dl>
-                            <pre>${escapeHtml(failure.error || '未返回具体错误信息')}</pre>
+                            <pre>${escapeHtml(grouped ? reason : first.error)}</pre>
+                            ${grouped && pathFields ? `<details><summary>查看文件路径</summary><dl>${pathFields}</dl></details>` : ''}
                         </li>
                     `;
                 }).join('')}
             </ol>
         </section>
     `;
+}
+
+function normalizeWaterfallError(error, sourcePath, fileName, targetPath) {
+    // Native and Node errors quote the paths or filenames they refer to.
+    let reason = error;
+    for (const [value, label] of [[sourcePath, '源文件'], [targetPath, '目标位置'], [fileName, '源文件']]) {
+        if (!value) continue;
+        for (const [open, close] of [['“', '”'], ['"', '"'], ["'", "'"], ['‘', '’']]) {
+            reason = reason.replaceAll(`${open}${value}${close}`, `‹${label}›`);
+        }
+    }
+    return reason;
 }
 
 function renderWaterfallErrorField(label, value) {
@@ -238,8 +274,8 @@ function sumImageSizes(imageList) {
     return imageList.reduce((total, image) => total + Math.max(0, Number(image.size) || 0), 0);
 }
 
-function resetWaterfallReviewSession(images = [], pendingPages = []) {
-    waterfallSession.reset({ images, pendingPages });
+function resetWaterfallReviewSession(images = [], pendingPages = [], preserveScores = false) {
+    waterfallSession.reset({ images, pendingPages, preserveScores });
 }
 
 function renderWaterfallCard(image, index, scores = getWaterfallView().scores) {

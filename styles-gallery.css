@@ -17,7 +17,7 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    flex: 0 0 170px;
+    flex: 0 0 204px;
     min-width: 0;
 }
 
@@ -401,6 +401,7 @@
     flex: 1;
     min-height: 0;
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: minmax(0, 1fr);
     gap: 0;
     align-items: stretch;
 }
@@ -423,35 +424,45 @@
     grid-template-rows: repeat(2, minmax(0, 1fr));
 }
 
-.waterfall-cards--10 .waterfall-card-header {
-    min-height: 36px;
-    padding: 4px 6px;
+.waterfall-cards--20 {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-rows: repeat(4, minmax(0, 1fr));
 }
 
-.waterfall-cards--10 .waterfall-card-number {
-    width: 18px;
-    height: 18px;
-    font-size: 10px;
+.waterfall-cards--50 {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    grid-template-rows: repeat(5, minmax(0, 1fr));
 }
 
-.waterfall-cards--10 .waterfall-score-controls {
-    gap: 3px;
-}
+.waterfall-cards--10,
+.waterfall-cards--20,
+.waterfall-cards--50 {
+    .waterfall-card-header {
+        min-height: 36px;
+        padding: 4px 6px;
+    }
 
-.waterfall-cards--10 .waterfall-score-btn {
-    min-width: 26px;
-    min-height: 25px;
-    padding: 2px;
-    font-size: 11px;
-}
+    .waterfall-card-number {
+        width: 18px;
+        height: 18px;
+        font-size: 10px;
+    }
 
-.waterfall-cards--10 .waterfall-copy-btn {
-    min-width: 24px;
-    padding: 2px;
-}
+    .waterfall-score-controls {
+        gap: 3px;
+    }
 
-.waterfall-cards--10 .waterfall-image-frame {
-    padding: 0;
+    .waterfall-score-btn {
+        min-width: 26px;
+        min-height: 25px;
+        padding: 2px;
+        font-size: 11px;
+    }
+
+    .waterfall-copy-btn {
+        min-width: 24px;
+        padding: 2px;
+    }
 }
 
 .waterfall-card {
@@ -560,6 +571,48 @@
     box-shadow: inset 0 0 0 1px var(--accent-color);
 }
 
+:is(.waterfall-cards--20, .waterfall-cards--50) .waterfall-card {
+    container: review-card / inline-size;
+}
+
+@container review-card (width < 150px) {
+    .waterfall-card .waterfall-card-header {
+        padding: 2px;
+        min-height: 0;
+    }
+
+    .waterfall-card .waterfall-score-controls {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        width: min(100%, 112px);
+        gap: 1px;
+        background: rgba(0, 0, 0, 0.55);
+        border-radius: 6px;
+    }
+
+    .waterfall-card .waterfall-score-btn {
+        min-width: 0;
+        padding: 0;
+    }
+
+    .waterfall-card:not(:hover, :focus-within) .waterfall-score-controls {
+        opacity: 0;
+        pointer-events: none;
+        position: absolute;
+    }
+
+    .waterfall-card:is(:hover, :focus-within) .waterfall-card-number {
+        display: none;
+    }
+}
+
+@container review-card (width < 100px) {
+    .waterfall-card .waterfall-score-controls {
+        grid-template-columns: repeat(2, 1fr);
+        max-width: 56px;
+    }
+}
+
 .waterfall-image-frame {
     display: flex;
     flex: 1;
@@ -576,11 +629,6 @@
     height: 100%;
     object-fit: contain;
     cursor: zoom-in;
-}
-
-.toolbar .server-image-count-input {
-    width: 48px;
-    height: 28px;
 }
 
 .toolbar .server-image-load-btn {

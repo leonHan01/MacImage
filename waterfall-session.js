@@ -8,10 +8,12 @@
 
     root.MacImageWaterfallSession = waterfallSession;
 }(typeof globalThis === 'object' ? globalThis : this, () => {
+    const pageSizes = Object.freeze([2, 3, 10, 20, 50]);
+
     function create(options = {}) {
         const allowedPageSizes = Array.isArray(options.allowedPageSizes) && options.allowedPageSizes.length > 0
             ? [...options.allowedPageSizes]
-            : [2, 3, 10];
+            : pageSizes;
         const processPage = options.processPage || (async () => ({ success: false, error: '评分整理不可用' }));
         const restorePendingPage = options.restorePendingPage || (async () => ({ success: false, error: '恢复上一页不可用' }));
         const wheelThreshold = Number(options.wheelThreshold) || 80;
@@ -60,8 +62,7 @@
             };
         }
 
-        function reset({ images = [], pendingPages: savedPages = [] } = {}) {
-            scores.clear();
+        function reset({ images = [], pendingPages: savedPages = [], preserveScores = false } = {}) {
             movedCount = 0;
             movedSize = 0;
             deletedCount = 0;
@@ -70,6 +71,9 @@
             failureDetails = [];
             isProcessing = false;
             const imagesByPath = new Map(images.map(image => [image.path, image]));
+            for (const path of scores.keys()) {
+                if (!preserveScores || !imagesByPath.has(path)) scores.delete(path);
+            }
             pendingPages = savedPages.map(page => ({
                 id: page.id,
                 images: page.paths.map(imagePath => imagesByPath.get(imagePath)).filter(Boolean),
@@ -93,6 +97,7 @@
             const nextPageSize = Number(value);
             if (isProcessing || !allowedPageSizes.includes(nextPageSize) || nextPageSize === pageSize) return false;
             pageSize = nextPageSize;
+            restoredPagePaths = null;
             clearStatus();
             return true;
         }
@@ -227,6 +232,7 @@
                 ...pendingPages.flatMap(page => page.images), ...pageImages
             ].map(image => [image.path, image]));
             const committedPaths = new Set([...moved, ...deleted].map(item => item.originalPath));
+            for (const imagePath of result.skippedPaths || []) committedPaths.add(imagePath);
             const releasedIds = new Set(result.releasedBatchIds || []);
             pendingPages = pendingPages.filter(page => !releasedIds.has(page.id)).map(page => ({
                 ...page,
@@ -334,5 +340,5 @@
         return { success, processedPaths: [], operations: [], failureCount: 0 };
     }
 
-    return Object.freeze({ create });
+    return Object.freeze({ create, pageSizes });
 }));

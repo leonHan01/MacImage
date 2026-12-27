@@ -99,6 +99,7 @@ test('index scripts initialize settings and event subscriptions before announcin
     const animationFrames = [];
     const savedStorage = new Map([
         ['macimage:viewMode', 'grid'],
+        ['macimage:waterfallPageSize', '50'],
         ['macimage:sidebarCollapsed', 'true'],
         ['macimage:smallImageThresholdKb', '256']
     ]);
@@ -114,7 +115,6 @@ test('index scripts initialize settings and event subscriptions before announcin
     };
     const electronAPI = {
         onDirectoryImageMetadata: subscribe('onDirectoryImageMetadata'),
-        onServerImageDownloadProgress: subscribe('onServerImageDownloadProgress'),
         onOpenFolder: subscribe('onOpenFolder'),
         onOpenImageFile: subscribe('onOpenImageFile'),
         onTrashFolderChanged: subscribe('onTrashFolderChanged'),
@@ -130,8 +130,19 @@ test('index scripts initialize settings and event subscriptions before announcin
         getTrashFolder: readSetting('getTrashFolder', '/trash'),
         getServerDownloadFolder: readSetting('getServerDownloadFolder', '/downloads'),
         getServerDownloadConcurrency: readSetting('getServerDownloadConcurrency', 3),
+        openServerDownloadPage: readSetting('openServerDownloadPage', undefined),
         getWaterfallAutoOrganize: readSetting('getWaterfallAutoOrganize', false),
-        getQuickOpenFolders: readSetting('getQuickOpenFolders', [{ name: 'Saved photos', path: '/photos' }]),
+        getQuickOpenFolders: readSetting('getQuickOpenFolders', [
+            { name: 'Saved photos', path: '/photos' },
+            { name: 'down', path: '/drive/down' }
+        ]),
+        directoryExists: async folder => folder === '/drive/down',
+        getWaterfallPendingPages: async () => [],
+        async readDirectory(folder) {
+            calls.push(`readDirectory:${folder}`);
+            assert.equal(document.getElementById('refreshFolderBtn').disabled, true);
+            return [];
+        },
         async getRecentOpenFiles() {
             calls.push('getRecentOpenFiles');
             await recentFilesGate.promise;
@@ -142,6 +153,7 @@ test('index scripts initialize settings and event subscriptions before announcin
             calls.push('rendererReady');
             assert.match(document.getElementById('quickFolderSelect').innerHTML, /Saved photos/);
             assert.match(document.getElementById('quickFolderSelect').innerHTML, /one\.jpg/);
+            assert.equal(document.getElementById('quickFolderSelect').value, '/drive/down');
             assert.match(document.getElementById('tagFilter').innerHTML, /红心/);
             assert.equal(document.getElementById('openCurrentFolderBtn').disabled, true);
             return true;
@@ -173,7 +185,7 @@ test('index scripts initialize settings and event subscriptions before announcin
     assert.deepEqual(errors, []);
     assert.deepEqual([...subscriptions.keys()].sort(), [
         'onDirectoryImageMetadata', 'onOpenFolder', 'onOpenImageFile',
-        'onServerImageDownloadProgress', 'onTrashFolderChanged', 'onUndoDelete'
+        'onTrashFolderChanged', 'onUndoDelete'
     ]);
     assert.equal(calls.includes('getCategories'), true);
     assert.equal(calls.includes('getTags'), true);
@@ -190,13 +202,25 @@ test('index scripts initialize settings and event subscriptions before announcin
     for (const callback of animationFrames) callback();
     assert.deepEqual(errors, []);
     assert.equal(calls.filter(name => name === 'rendererReady').length, 1);
-    assert.equal(calls.at(-1), 'rendererReady');
+    assert.deepEqual(calls.slice(-2), ['rendererReady', 'readDirectory:/drive/down']);
+    assert.equal(document.getElementById('currentFolder').textContent, '/drive/down');
     assert.equal(document.querySelector('.app-container').classList.contains('sidebar-hidden'), true);
     assert.equal(document.querySelectorAll('.view-mode-btn')
         .find(button => button.dataset.view === 'grid').classList.contains('active'), true);
     assert.equal(document.getElementById('serverDownloadConcurrencyInput').value, '3');
+    const refresh = document.getElementById('refreshFolderBtn');
+    assert.equal(refresh.disabled, false);
+    assert.equal(refresh.listeners.get('click')[0], context.refreshCurrentFolder);
+    document.getElementById('quickFolderSelect').value = '/photos';
+    context.initQuickOpenFolders();
+    assert.equal(document.getElementById('quickFolderSelect').value, '/photos');
+    await refresh.listeners.get('click')[0]();
+    assert.deepEqual(calls.slice(-2), ['readDirectory:/drive/down', 'readDirectory:/drive/down']);
+    await document.getElementById('loadServerImagesBtn').listeners.get('click')[0]();
+    assert.equal(calls.at(-1), 'openServerDownloadPage');
     assert.equal(document.getElementById('waterfallToolbar').listeners.get('click')[0], context.handleWaterfallGridClick);
     assert.equal(typeof document.getElementById('unlockAppBtn').listeners.get('click')[0], 'function');
     assert.equal(vm.runInContext('smallImageThresholdKb', context), 256);
+    assert.equal(vm.runInContext('waterfallSession.snapshot().pageSize', context), 50);
     assert.equal(vm.runInContext('waterfallSession.snapshot().autoOrganizeEnabled', context), false);
 });

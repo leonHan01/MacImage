@@ -7,11 +7,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
         'directory-image-metadata',
         (event, data) => callback(data)
     ),
-    downloadServerImages: (count) => ipcRenderer.invoke('download-server-images', count),
-    onServerImageDownloadProgress: (callback) => ipcRenderer.on(
-        'server-image-download-progress',
-        (event, progress) => callback(progress)
-    ),
+    openServerDownloadPage: () => ipcRenderer.invoke('open-server-download-page'),
     getTags: () => ipcRenderer.invoke('get-tags'),
     saveTags: (tags) => ipcRenderer.invoke('save-tags', tags),
     removeTagFromAllImages: (tagName) => ipcRenderer.invoke('remove-tag-from-all-images', tagName),

@@ -33,7 +33,7 @@ let thumbnailQueuedIndexes = new Set();
 let thumbnailActiveCount = 0;
 let thumbnailMemoryCache = new Map();
 const savedWaterfallPageSize = Number(localStorage.getItem('macimage:waterfallPageSize'));
-const WATERFALL_PAGE_SIZES = [2, 3, 10];
+const WATERFALL_PAGE_SIZES = MacImageWaterfallSession.pageSizes;
 const initialWaterfallPageSize = WATERFALL_PAGE_SIZES.includes(savedWaterfallPageSize) ? savedWaterfallPageSize : 3;
 
 const FAVORITE_IMAGE_SHORTCUT = 'f';
@@ -71,6 +71,7 @@ const DEFAULT_CATEGORIES = [
 ];
 
 const DEFAULT_QUICK_OPEN_FOLDERS = [
+    { name: 'down', path: '/Volumes/T7Shield/down' },
     { name: 'T7Shield 图片', path: '/Volumes/T7Shield/av/pic' },
     { name: '图片', path: '/Users/leon/Pictures' },
     { name: '下载', path: '/Users/leon/Downloads' },

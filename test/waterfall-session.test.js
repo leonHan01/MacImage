@@ -20,6 +20,22 @@ test('owns scoring and page-size state behind one interface', () => {
     ]).pageImages.length, 2);
 });
 
+test('changing layout after restoring a round resizes the visible batch and retains scores', async () => {
+    const images = Array.from({ length: 55 }, (_, index) => ({ path: `/photos/${index}.jpg` }));
+    const paths = images.slice(0, 50).map(image => image.path);
+    const session = create({ pageSize: 3, restorePendingPage: async () => ({ success: true, paths }) });
+    session.reset({ images, pendingPages: [{
+        id: 'round-1', paths, pageSize: 50, ratedImages: [{ path: paths[49], score: 3 }]
+    }] });
+    await session.restore(images.slice(50));
+    assert.equal(session.snapshot(images).pageSize, 50);
+    assert.equal(session.setPageSize(20), true);
+    assert.deepEqual(session.snapshot(images).pageImages, images.slice(0, 20));
+    assert.equal(session.setPageSize(50), true);
+    assert.deepEqual(session.snapshot(images).pageImages, images.slice(0, 50));
+    assert.equal(session.snapshot(images).scores.get(paths[49]), 3);
+});
+
 test('reconciles completed file operations with history and statistics', async () => {
     let payload;
     const images = [

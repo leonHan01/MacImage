@@ -92,6 +92,47 @@ test('waterfall renders all failure paths and system errors as escaped text', ()
     assert.equal(context.renderWaterfallFeedback({ status: '', failureDetails: [] }), '');
 });
 
+test('waterfall groups matching failure reasons even when native errors include different filenames', () => {
+    const context = loadRendererScript('renderer-waterfall.js', waterfallGlobals({ escapeHtml }));
+    const missingFiles = ['first.jpg', 'second.jpg'].map(fileName => ({
+        path: `/photos/${fileName}`,
+        fileName,
+        action: 'delete',
+        error: `The file “${fileName}” doesn’t exist.`
+    }));
+    const html = context.renderWaterfallMessages({
+        status: '3 项操作失败',
+        failureDetails: [
+            ...missingFiles,
+            { path: '/photos/blocked.jpg', action: 'delete', error: 'Permission denied' }
+        ]
+    });
+
+    assert.match(html, /3 项操作失败/);
+    assert.equal((html.match(/doesn’t exist/g) || []).length, 1);
+    assert.equal((html.match(/Permission denied/g) || []).length, 1);
+    assert.match(html, /移入系统废纸篓（2 项）/);
+    assert.match(html, /<details>[\s\S]*\/photos\/first\.jpg[\s\S]*\/photos\/second\.jpg[\s\S]*<\/details>/);
+});
+
+test('grouped move errors keep each source paired with its destination', () => {
+    const context = loadRendererScript('renderer-waterfall.js', waterfallGlobals({ escapeHtml }));
+    const failureDetails = ['first.jpg', 'second.jpg'].map(fileName => {
+        const path = `/photos/${fileName}`;
+        const targetPath = `/rated/${fileName}`;
+        return {
+            action: 'move', path, targetPath, code: 'EACCES', syscall: 'rename',
+            error: `EACCES: permission denied, rename '${path}' -> '${targetPath}'`
+        };
+    });
+    const html = context.renderWaterfallFeedback({ failureDetails });
+
+    assert.equal((html.match(/permission denied/g) || []).length, 1);
+    for (const { path, targetPath } of failureDetails) {
+        assert.ok(html.includes(`<dd>${path}</dd><dt>目标位置</dt><dd>${targetPath}</dd>`));
+    }
+});
+
 test('ten-card waterfall supports right-click scoring', () => {
     let renderCount = 0;
     let scoredImage;

@@ -6,6 +6,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
+    "web": "node web/server.js",
     "test": "node --test test/*.test.js",
     "build": "node scripts/build-dmg.js",
     "build:dmg": "node scripts/build-dmg.js"
@@ -28,6 +29,12 @@
     "directories": {
       "output": "dist"
     },
+    "extraResources": [
+      {
+        "from": "scripts/start-leonimage-web.command",
+        "to": "start-leonimage-web.command"
+      }
+    ],
     "mac": {
       "category": "public.app-category.photography",
       "icon": "icon.icns",

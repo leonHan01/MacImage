@@ -36,15 +36,6 @@ body.waterfall-fullscreen {
     min-width: 0;
 }
 
-.waterfall-fullscreen .waterfall-cards {
-    gap: 0;
-    grid-template-rows: minmax(0, 1fr);
-}
-
-.waterfall-fullscreen .waterfall-cards--10 {
-    grid-template-rows: repeat(2, minmax(0, 1fr));
-}
-
 .waterfall-fullscreen .waterfall-card {
     position: relative;
     border: 0;

@@ -1,7 +1,6 @@
 const { mapWithConcurrency } = require('./async-utils');
+const { SERVER_IMAGE_LOAD_LIMIT, fetchServerPictures, deleteServerPicture } = require('./server-image-source');
 
-const LEON_API_BASE_URL = 'http://192.168.3.35:8080';
-const SERVER_IMAGE_LOAD_LIMIT = 9_999;
 const DEFAULT_SERVER_DOWNLOAD_CONCURRENCY = 5;
 const MAX_SERVER_DOWNLOAD_CONCURRENCY = 10;
 
@@ -114,18 +113,6 @@ function registerServerImageHandlers(deps) {
     });
 }
 
-async function fetchServerPictures(count) {
-    const response = await fetch(`${LEON_API_BASE_URL}/api/leon/pictures?limit=${count}&shuffle=true`);
-    if (!response.ok) {
-        throw new Error(`服务端图片列表请求失败（HTTP ${response.status}）`);
-    }
-    const pictures = await response.json();
-    if (!Array.isArray(pictures)) {
-        throw new Error('服务端返回的图片列表格式无效');
-    }
-    return pictures;
-}
-
 async function fetchServerImage(picture, path) {
     if (!picture || !Number.isInteger(picture.id) || typeof picture.imageUrl !== 'string') {
         throw new Error('图片数据缺少 id 或 imageUrl');
@@ -144,22 +131,6 @@ async function fetchServerImage(picture, path) {
     const sourceName = picture.fileName || path.basename(imageUrl.pathname) || `${picture.id}.jpg`;
     const fileName = path.basename(sourceName).replace(/[^a-zA-Z0-9._-]/g, '_') || `${picture.id}.jpg`;
     return { fileName, contents: Buffer.from(await response.arrayBuffer()) };
-}
-
-async function deleteServerPicture(pictureId) {
-    try {
-        const response = await fetch(`${LEON_API_BASE_URL}/api/leon/pictures`, {
-            method: 'DELETE',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ pictureIds: [pictureId] })
-        });
-        if (!response.ok) {
-            throw new Error(`服务端删除请求失败（HTTP ${response.status}）`);
-        }
-        return { deleted: true };
-    } catch (error) {
-        return { deleted: false, deletionError: error.message };
-    }
 }
 
 function summarizeServerDownloads(results, downloadDirectory) {
